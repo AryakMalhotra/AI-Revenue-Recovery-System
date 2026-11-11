@@ -25,6 +25,11 @@ def retries_only(obs, rng):
     return 8, 1.0
 
 
+def always_retry_immediately(obs, rng):
+    """Naive baseline (Phase 3, V4): retry immediately every day it is allowed, otherwise wait."""
+    return (1, 1.0) if 1 in obs["allowed"] else (8, 1.0)
+
+
 EMAIL_DAYS = {0, 3, 7, 10, 13}
 
 
