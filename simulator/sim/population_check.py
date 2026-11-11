@@ -37,9 +37,9 @@ SIM_N = 10_000
 REF_DATE = pd.Timestamp("2017-03-31")
 DAYS_PER_MONTH = 30.44
 
-# generator constants (sim/generator.py, step 2): tenure lognormal median and churn vs tenure slope
-SIM_TENURE_MEDIAN = 8.0
-SIM_TENURE_SLOPE = -0.2
+# Phase 2 values the locked thresholds were checked against (now config parameters, decision 42)
+SIM_TENURE_MEDIAN_PHASE2 = 8.0
+SIM_TENURE_SLOPE_PHASE2 = -0.2
 
 
 def monthly_from_period(p, months):
@@ -86,7 +86,7 @@ def simulator_sample(cfg):
                      "entry": bool(f["is_entry_plan"]), "churn": sc["monthly_churn"],
                      "engagement": f["engagement_score"],
                      "cancels": f["prior_cancellation_count"]})
-    return pd.DataFrame(rows), cfg["population"]["churn"]["value"]["annual_multiplier"]
+    return pd.DataFrame(rows), cfg["population"]["churn_annual_multiplier"]["value"]
 
 
 # ------------------------------------------------------------ Telco
@@ -135,8 +135,13 @@ def kkbox():
 
 # ------------------------------------------------------------ report
 def main():
+    global SIM_TENURE_MEDIAN, SIM_TENURE_SLOPE
     cfg = load("config/simulator.yaml")
-    print("Phase 3 Stage A: population checks K1 to K6 (decision 39)\n")
+    SIM_TENURE_MEDIAN = cfg["population"]["tenure_median_months"]["value"]
+    SIM_TENURE_SLOPE = cfg["population"]["churn_tenure_slope"]["value"]
+    print("Phase 3 Stage A: population checks K1 to K6 (decision 39)")
+    print(f"Config: tenure median {SIM_TENURE_MEDIAN:g} (Phase 2: {SIM_TENURE_MEDIAN_PHASE2:g}), "
+          f"tenure slope {SIM_TENURE_SLOPE:g} (Phase 2: {SIM_TENURE_SLOPE_PHASE2:g})\n")
     sim, annual_mult = simulator_sample(cfg)
     tel = telco()
     kk, tx_lo, tx_hi = kkbox()

@@ -7,7 +7,10 @@ Nothing here moves through days or takes actions; that is the day engine (step 4
 
 Draw order follows cause and effect:
   plan and bill -> payment method -> customer traits -> past event log -> calendar
-  -> Layer 2 probabilities -> true cause (drawn from those probabilities) -> hidden type.
+  -> calibrated belief q -> true cause (drawn from q) -> Layer 2's reported probabilities p
+  (q sharpened by temperature scaling, decision 44) -> hidden type.
+
+The true cause and hidden type decide outcomes (decision 36). The bandit sees only p.
 """
 import math
 import numpy as np
@@ -19,7 +22,7 @@ MONTH_DAYS = 30          # simple 30 day calendar (assumption)
 L2_CONCENTRATION = 10.0  # spread of Layer 2's probabilities around its belief (assumption)
 
 
-def history_features(log, as_of=0):
+def history_features(log, as_of=0, open_prior=0.2584):
     """History features from events strictly before `as_of` (decision 16).
 
     Days are counted relative to the failure: day 0 is the failure, past events are negative.
@@ -37,8 +40,8 @@ def history_features(log, as_of=0):
         # smoothed so a customer with no past failures sits at 0.5, not undefined
         "historical_recovery_rate": (recovered + 1) / (len(fails) + 2),
         "engagement_score": float(np.mean(usage)) if usage else 0.0,
-        # smoothed toward the Indian average open rate (GetResponse via CampaignHQ, 25.84%)
-        "past_email_open_rate": (opened + 0.2584 * 2) / (len(sent) + 2),
+        # smoothed toward the population mean open rate (Indian average 25.84%, GetResponse via CampaignHQ)
+        "past_email_open_rate": (opened + open_prior * 2) / (len(sent) + 2),
         "prior_cancellation_count": sum(1 for e in past if e["type"] == "cancellation"),
         "emails_sent_7d": sum(1 for e in sent if e["day"] >= as_of - 7 and e["dunning"]),
     }
@@ -61,6 +64,13 @@ class Generator:
         self.hidden = cfg["hidden_types"]
         self.cutoff = cfg["episode"]["access_cutoff_days"]["value"]
         self.lam = self._calibrate_layer2(pop["layer2_top_guess_accuracy"]["value"])
+        self.temperature = self._calibrate_temperature(pop["layer2_target_ece"]["value"])
+        self.open_mean = pop["email_open_rate_mean"]["value"]
+        self.tenure_median = pop["tenure_median_months"]["value"]
+        self.tenure_sigma = pop["tenure_sigma"]["value"]
+        self.tenure_max = pop["tenure_max_months"]["value"]
+        self.tenure_slope = pop["churn_tenure_slope"]["value"]
+        self.annual_mult = pop["churn_annual_multiplier"]["value"]
 
     # ------------------------------------------------------------ setup helpers
     def _scaled_mix(self, mix):
@@ -92,6 +102,60 @@ class Generator:
         nz = alpha > 0
         p[nz] = rng.dirichlet(alpha[nz])
         return p
+
+    @staticmethod
+    def temper(q, temperature):
+        """Layer 2's reported probabilities: the calibrated belief sharpened (temperature < 1 makes
+        Layer 2 overconfident). The ranking, and so the top guess accuracy, is unchanged."""
+        if temperature == 1.0:
+            return q.copy()
+        w = np.where(q > 0, np.power(np.maximum(q, 1e-300), 1.0 / temperature), 0.0)
+        return w / w.sum(axis=-1, keepdims=True)
+
+    @staticmethod
+    def ece(conf, correct, bins=10):
+        """Top label expected calibration error over equal width confidence bins.
+        `correct` may be 0/1 outcomes or, for a noise free value, the calibrated chance of being right."""
+        conf, correct = np.asarray(conf, float), np.asarray(correct, float)
+        idx = np.minimum((conf * bins).astype(int), bins - 1)
+        total = 0.0
+        for b in range(bins):
+            m = idx == b
+            if m.any():
+                total += m.mean() * abs(correct[m].mean() - conf[m].mean())
+        return total
+
+    def _belief_sample(self, n, seed):
+        """n draws of Layer 2's calibrated belief q (method and day as in real failures)."""
+        rng = np.random.default_rng(seed)
+        methods = rng.choice(3, size=n, p=self.method_p)
+        days = rng.integers(1, MONTH_DAYS + 1, size=n)
+        return np.array([self._layer2(rng, self._prior(METHODS[m], d), self.lam)
+                         for m, d in zip(methods, days)]), rng
+
+    def _calibrate_temperature(self, target, n=4000):
+        """Find the temperature whose reported probabilities have expected calibration error `target`,
+        measured without sampling noise (the calibrated chance of the top guess, not 0/1 hits)."""
+        if target <= 0:
+            return 1.0
+        q, _ = self._belief_sample(n, 777)
+        q_top = q.max(axis=1)
+
+        def ece_at(t):
+            return self.ece(self.temper(q, t).max(axis=1), q_top)
+
+        lo, hi = 0.05, 1.0              # ECE falls as the temperature rises towards 1
+        for _ in range(30):
+            mid = (lo + hi) / 2
+            lo, hi = (lo, mid) if ece_at(mid) < target else (mid, hi)
+        return (lo + hi) / 2
+
+    def layer2_sample(self, n, seed):
+        """Fast draw of Layer 2 alone, for the calibration test (T5): reported confidence and hit."""
+        q, rng = self._belief_sample(n, seed)
+        cause = np.array([rng.choice(6, p=qi / qi.sum()) for qi in q])
+        p = self.temper(q, self.temperature)
+        return p.max(axis=1), (p.argmax(axis=1) == cause).astype(float), q.max(axis=1)
 
     def _calibrate_layer2(self, target, n=4000):
         """Find lam so Layer 2's top guess matches the true cause `target` share of the time."""
@@ -130,14 +194,15 @@ class Generator:
         method = METHODS[rng.choice(3, p=self.method_p)]
 
         # 3. customer traits (assumptions; directions from Telco, KKBox, StartupTalky)
-        tenure_months = float(np.clip(rng.lognormal(math.log(8), 0.9), 1, 60))
+        tenure_months = float(np.clip(rng.lognormal(math.log(self.tenure_median), self.tenure_sigma),
+                                      1, self.tenure_max))
         engagement_trait = rng.beta(2, 2)
-        open_trait = rng.beta(2.584, 7.416)           # mean 25.84%
+        open_trait = rng.beta(10 * self.open_mean, 10 * (1 - self.open_mean))   # mean 25.84% by default
         self_fix_trait = rng.beta(2, 2)
         c = self.churn["median_monthly"]
-        c *= self.churn["annual_multiplier"] if annual else 1.0
+        c *= self.annual_mult if annual else 1.0
         c *= self.churn["entry_multiplier"] if entry else 1.0
-        c *= (tenure_months / 8) ** -0.2                # longer tenure, lower churn
+        c *= (tenure_months / self.tenure_median) ** self.tenure_slope   # longer tenure, lower churn (K3)
         c *= math.exp(-0.6 * (engagement_trait - 0.5))  # more engaged, lower churn
         c *= rng.lognormal(0, 0.25)
         c = float(np.clip(c, self.churn["min"], self.churn["max"]))
@@ -152,9 +217,13 @@ class Generator:
         day = int(rng.integers(1, MONTH_DAYS + 1))
         days_to_payday = 0 if (day == MONTH_DAYS or day <= 7) else MONTH_DAYS - day
 
-        # 6 and 7. Layer 2 probabilities, then the true cause drawn from them
-        probs = self._layer2(rng, self._prior(method, day), self.lam)
-        true_cause = CAUSES[rng.choice(6, p=probs / probs.sum())]
+        # 6 and 7. calibrated belief q, the true cause drawn from it, then Layer 2's reported
+        # probabilities (q sharpened, decision 44). The answer key uses q; the bandit sees probs.
+        q = self._layer2(rng, self._prior(method, day), self.lam)
+        q = q / q.sum()
+        cause_idx = int(rng.choice(6, p=q))
+        true_cause = CAUSES[cause_idx]
+        probs = self.temper(q, self.temperature)
 
         # 8. hidden type, independent of everything above (decision 13)
         u, hidden = rng.random(), "none"
@@ -168,7 +237,7 @@ class Generator:
         if hidden == "salary_delayed":
             true_days_to_payday += self.hidden["salary_delayed"]["delay_days"]
 
-        h = history_features(log, as_of=0)
+        h = history_features(log, as_of=0, open_prior=self.open_mean)
         f = {f"p_{c_}": float(p) for c_, p in zip(CAUSES, probs)}
         f.update({
             "attempt_number": 0, "emails_sent_7d": h["emails_sent_7d"],
@@ -186,7 +255,8 @@ class Generator:
         add_helpers(f, bill)
         return {
             "seed": seed, "features": f, "bill": bill, "plan": plan["name"], "method": method,
-            "true_cause": true_cause, "hidden_type": hidden, "day_of_month": day,
+            "true_cause": true_cause, "cause_idx": cause_idx, "q": q, "hidden_type": hidden,
+            "open_prior": self.open_mean, "day_of_month": day,
             "true_days_to_payday": true_days_to_payday, "monthly_churn": c,
             "remaining_months": remaining_months, "self_fix_trait": self_fix_trait,
             "open_trait": open_trait, "log": log,
@@ -224,6 +294,7 @@ class Generator:
             row.update({k: sc[k] for k in ("seed", "bill", "plan", "method", "true_cause",
                                            "hidden_type", "day_of_month", "true_days_to_payday",
                                            "monthly_churn", "remaining_months")})
+            row.update({f"q_{c}": float(v) for c, v in zip(CAUSES, sc["q"])})
             row["soft"] = sc["true_cause"] in SOFT_CAUSES
             row["top_guess_right"] = CAUSES[int(np.argmax([sc["features"][f"p_{c}"] for c in CAUSES]))] == sc["true_cause"]
             rows.append(row)

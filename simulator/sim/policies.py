@@ -71,10 +71,11 @@ def full_stack_rules(obs, rng):
 
 
 def make_oracle(rm):
-    """Always the arm with the highest true expected reward today (myopic upper bound)."""
+    """Always the arm with the highest expected reward today, from the answer key belief over
+    (cause, type) updated after every failed day (decision 45). Myopic: it looks one day ahead."""
     def oracle(obs, rng):
-        f = obs["features"]
-        r = {a: rm.expected_reward(f, a) for a in obs["allowed"]}
+        f, b = obs["features"], obs["belief"]
+        r = {a: rm.expected_reward(f, a, b) for a in obs["allowed"]}
         top = max(r.values())
         tied = [a for a, v in r.items() if v >= top - 1e-9]
         return (8 if 8 in tied else min(tied)), 1.0

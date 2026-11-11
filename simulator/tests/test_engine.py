@@ -1,13 +1,15 @@
 """Step 4 checks. Run with:  python -m pytest tests -q
 Episode report:            python -m tests.test_engine
 """
+import copy
 import numpy as np
 import pytest
 
 from sim.config import load
 from sim.engine import Episode, run_episode, no_action, uniform_random, realized_reward, MAX_DAYS
 from sim.generator import Generator
-from sim.reward import RewardModel, ARMS
+from sim.reward import RewardModel, ARMS, SOFT
+from sim.features import CAUSES
 from sim.checks import sample_situation
 
 CFG = load("config/simulator.yaml")
@@ -80,24 +82,103 @@ def test_failed_scheduled_retry_blocks_retries_next_day():
     pytest.fail("no failed scheduled retry found")
 
 
-def test_paid_reward_matches_expected_reward():
-    """The key check: averaged over hidden types and coins, what the engine pays equals the
-    step 3 answer key, for every arm, within 4 standard errors."""
-    rng = np.random.default_rng(11)
-    types = list(RM.types)
-    w = np.array([RM.types[t] for t in types])
-    for i in range(25):
-        sc = GEN.scenario(START + i)
+def _paid_values(rm, f, arm):
+    """Reward paid for each (recovered, soft) outcome; the coin only decides which one."""
+    return {(rec, soft): realized_reward(rm, f, arm, 0.5, rec, float(soft))["reward"]
+            for rec in (False, True) for soft in (0, 1)}
+
+
+def _check_paid_vs_key(cfg, n_sit=25, draws=20000, seed=11):
+    gen, rm = Generator(cfg), RewardModel(cfg)
+    rng = np.random.default_rng(seed)
+    for i in range(n_sit):
+        sc = gen.scenario(START + i)
         f, _ = sample_situation(sc, rng, 14)
+        belief = rm.prior(sc["q"])
         for arm in ARMS:
-            hid = rng.choice(len(types), size=20000, p=w)
-            u = rng.random(20000)
-            ch = {t: RM.chance(f, arm, t) for t in types}
-            paid = np.array([realized_reward(RM, f, arm, ch[types[h]], u_ < ch[types[h]])["reward"]
-                             for h, u_ in zip(hid, u)])
-            exp = RM.expected_reward(f, arm)
-            se = paid.std() / np.sqrt(len(paid)) + 1e-9
+            table = rm.chance_table(f, arm)
+            combo = rng.choice(24, size=draws, p=belief.ravel())
+            cause = combo // 4
+            rec = rng.random(draws) < table.ravel()[combo]
+            soft = SOFT[cause].astype(int)
+            pv = _paid_values(rm, f, arm)
+            paid = np.array([pv[(bool(r), int(s_))] for r, s_ in zip(rec, soft)])
+            exp = rm.expected_reward(f, arm, belief)
+            se = paid.std() / np.sqrt(draws) + 1e-9
             assert abs(paid.mean() - exp) < 4 * se + 1e-6, (i, arm, paid.mean(), exp)
+
+
+def test_paid_reward_matches_expected_reward_day0_calibrated():
+    """T2: with Layer 2 calibrated (knob at 0), drawing the true cause and type from the belief
+    and flipping the coin pays, on average, exactly the answer key, for every arm."""
+    cfg = copy.deepcopy(CFG)
+    cfg["population"]["layer2_target_ece"]["value"] = 0.0
+    _check_paid_vs_key(cfg)
+
+
+def test_paid_reward_matches_expected_reward_day0_default():
+    """T2 at the default miscalibration: the answer key uses the calibrated belief q, not Layer 2's
+    reported probabilities, so it still matches what is paid."""
+    _check_paid_vs_key(CFG, n_sit=10, seed=12)
+
+
+@pytest.mark.parametrize("seed_offset,actions", [
+    (3, [2, 8, 3]),                          # check on day 3
+    (21, [1, 3, 2, 8, 4, 8, 3]),             # check on day 7
+    (40, [3, 2, 8, 7, 3, 8, 2]),
+])
+def test_belief_answer_key_after_failed_days(seed_offset, actions):
+    """T3: after several unrecovered days, the engine's answer key equals what is paid among
+    customers who really did fail those days (Monte Carlo over the true cause, type and coins)."""
+    ep = Episode(CFG, GEN, RM, START + seed_offset)
+    ep.coins[:] = 1.0                                   # force failures to reach day k
+    tables = []
+    for a in actions:
+        obs = ep.observe()
+        a = a if a in obs["allowed"] else 8
+        tables.append(RM.chance_table(obs["features"], a))
+        ep.step(a)
+    obs = ep.observe()
+    f, key_belief = obs["features"], obs["belief"]
+    rng = np.random.default_rng(seed_offset)
+    n = 400_000
+    combo = rng.choice(24, size=n, p=RM.prior(ep.sc["q"]).ravel())
+    alive = np.ones(n, bool)
+    for t in tables:
+        alive &= rng.random(n) >= t.ravel()[combo]
+    combo = combo[alive]
+    assert len(combo) > 20_000
+    for arm in obs["allowed"]:
+        table = RM.chance_table(f, arm)
+        rec = rng.random(len(combo)) < table.ravel()[combo]
+        pv = _paid_values(RM, f, arm)
+        soft = SOFT[combo // 4].astype(int)
+        paid = np.where(rec, np.where(soft == 1, pv[(True, 1)], pv[(True, 0)]),
+                        np.where(soft == 1, pv[(False, 1)], pv[(False, 0)]))
+        exp = RM.expected_reward(f, arm, key_belief)
+        se = paid.std() / np.sqrt(len(paid)) + 1e-9
+        assert abs(paid.mean() - exp) < 4 * se + 1e-6, (arm, paid.mean(), exp)
+
+
+def test_arm_that_cannot_work_stays_on_the_floor():
+    """Decision 43: where the level table says an arm cannot recover a cause, timing adjustments
+    do not lift it: a scheduled retry on a revoked mandate stays at 1% even on payday."""
+    sc = GEN.scenario(START)
+    f = dict(sc["features"], days_to_next_payday=0, days_since_last_attempt=5)
+    t = RM.chance_table(f, 2)
+    hard = [CAUSES.index(c) for c in ("expired_card", "suspected_fraud", "hard_other")]
+    assert np.allclose(t[hard, 0], RM.cap_lo)
+    assert t[CAUSES.index("insufficient_funds"), 0] > RM.cap_lo
+
+
+def test_engine_coin_uses_the_true_cause():
+    """Decision 36: two customers with identical visible features but different true causes
+    get different chances from the engine."""
+    ep = Episode(CFG, GEN, RM, START + 2)
+    f = ep.observe()["features"]
+    table = RM.chance_table(f, 2)
+    ep.cause_i, ep.type_i = CAUSES.index("hard_other"), 0
+    assert ep.step(2)["record"]["chance"] == pytest.approx(table[CAUSES.index("hard_other"), 0])
 
 
 def report(n=3000):

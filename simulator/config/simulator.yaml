@@ -19,7 +19,7 @@ meta:
   market: India
   currency: INR
   decision_granularity: one decision per day per failed payment   # Phase 1 locked list
-  spec_version: "Phase 1 (11 Nov 2026) + Phase 2 decisions 17 to 20"
+  spec_version: "Phase 1 (11 Nov 2026) + Phase 2 decisions 17 to 35 + Phase 3 decisions 36 to 47"
 
 # ---------------------------------------------------------------- seeds
 # Separate, non overlapping seed blocks so training, test and logged history never share a scenario.
@@ -104,6 +104,12 @@ reward:
     unit: extra cancellation probability when access is cut off
     source: PYMNTS service cut off, Phase 0 section 10; decision 9
     status: transferred
+  cutoff_takes_friction_scale:
+    value: true
+    range: [true, false]
+    unit: whether the cutoff penalty is multiplied by friction_scale like every other friction
+    source: "decision 40: same PYMNTS study whose figures decision 31 found overstated about sixfold; effective 0.22 x 0.1623 = 0.036; false (unscaled 0.22) is the top of its sweep"
+    status: assumption
   noise_sd:
     value: 0.0
     unit: extra noise on reward beyond the recovery coin flip
@@ -313,16 +319,18 @@ population:
   failure_rate:                  # share of renewal debits that fail, by method
     upi_autopay: {value: 0.12, range: [0.08, 0.90], source: "productgrowth.in 8 to 15% (weak) vs NPCI via Mint 55 to 90% (Aug 2025)", status: sourced}
     card:        {value: 0.025, range: [0.02, 0.03], source: "productgrowth.in, card mandates 2 to 3% (weak)", status: sourced}
-    enach:       {value: 0.225, range: [0.10, 0.45], source: "NPCI via Business Standard, 22.5% Apr 2022, peak above 45% (loans)", status: transferred}
+    enach:       {value: 0.245, range: [0.10, 0.45], source: "NPCI NACH product statistics FY 2025-26 to date, NACH Debit recurring payments: 4.18 crore returns of 17.09 crore presentations (mostly loan EMIs and insurance); was 0.225 from NPCI via Business Standard (Apr 2022)", status: transferred, changes: ["11 Nov 2026, Phase 3 Stage A: 0.225 to 0.245, regulator's own data replaces press coverage (decision 38 source rule)"]}
   cause_mix:                     # order: insufficient_funds, expired_card, do_not_honor, processing_error, suspected_fraud, hard_other
     card:
       value: [0.405, 0.125, 0.075, 0.295, 0.05, 0.05]
       source: "Churnkey 40.5% insufficient and 7.5% do not honor; Payway 10 to 15% expired; fraud 5% (Recurly decline table, search snippet only, unverified); hard other 5% so hard declines total 22.5%; processing error is the remainder"
       status: transferred
     upi_autopay:
-      value: [0.60, 0.0, 0.0, 0.20, 0.01, 0.19]
-      source: "NPCI via Mint: failures mainly insufficient balance and incorrect details; 20M mandates revoked monthly (Business Standard) go to hard other; split is an assumption; no expired cards or do not honor on UPI"
-      status: assumption
+      value: [0.405, 0.0, 0.0, 0.25, 0.01, 0.335]
+      source: "Juspay (Aug 2023, scaling subscriptions blog): mandate failures 75% business, 15% technical, 10% notification; insufficient balance 54% of business = 40.5%. Technical plus notification (both retriable) = processing error 25%; fraud 1% kept; the rest of business failures (revoked, paused or expired mandates, limits, account problems) = hard other 33.5%, that mapping is an assumption covered by hard_other_scale. Not split by rail (decision 41)"
+      status: sourced
+      changes:
+        - "11 Nov 2026, decision 41: [0.60, 0, 0, 0.20, 0.01, 0.19] (assumption) to the Juspay mix by the decision 38 source rule"
     enach:
       value: [0.65, 0.0, 0.0, 0.15, 0.01, 0.19]
       source: "PhonePe Business: insufficient funds 60 to 70% of NACH returns; rest split between technical and account or mandate problems (assumption)"
@@ -337,6 +345,12 @@ population:
     value: {days_1_7: 0.6, days_8_15: 1.0, days_16_end: 1.3}
     unit: multiplier on insufficient funds weight by day of month
     source: "direction from EY and Refyne (80% run out before month end, 34% by mid month, n = 3,010); sizes are an assumption"
+    status: assumption
+  layer2_target_ece:
+    value: 0.05
+    range: [0.0, 0.10]
+    unit: expected calibration error of Layer 2's reported probabilities (top label, 10 equal width confidence bins)
+    source: "decision 37 and 44: no source; reported probabilities are the calibrated belief sharpened by temperature scaling (overconfident), the temperature fitted to this target; set to the real Layer 2 classifier's measured ECE once it exists"
     status: assumption
   layer2_top_guess_accuracy:
     value: 0.75
@@ -390,13 +404,42 @@ population:
     source: "YouGov India 2023: 30% prefer annual (preference, an upper bound); Lumikai 2025: monthly strongly preferred. Applies within categories that offer an annual plan"
     status: assumption
   churn:
-    value: {median_monthly: 0.15, min: 0.05, max: 0.25, annual_multiplier: 0.5, entry_multiplier: 1.3}
+    value: {median_monthly: 0.15, min: 0.05, max: 0.25, entry_multiplier: 1.3}
     unit: monthly churn of a customer who just had a failed payment; remaining months = 1 / churn
-    source: "Recurly: recovered subscribers stay a median 141 days, about 15% a month; Bajaj Broking: Indian OTT 2 to 3% (large) to 5 to 10% or more (mid range); direction for annual and entry from Telco contracts; multipliers are assumptions"
+    source: "Recurly: recovered subscribers stay a median 141 days, about 15% a month; Bajaj Broking: Indian OTT 2 to 3% (large) to 5 to 10% or more (mid range); entry multiplier is an assumption"
     status: transferred
+  churn_annual_multiplier:
+    value: 0.5
+    range: [0.26, 0.5]
+    unit: multiplier on monthly churn for annual payers
+    source: "direction from Telco contracts; 0.5 is an assumption kept because K2 could not be computed on KKBox (decision 42); Telco one year vs month to month gives 0.26, the low end of the sweep"
+    status: assumption
+  churn_tenure_slope:
+    value: -0.195
+    range: [-0.195, -0.091]
+    unit: exponent on (tenure / tenure_median) in monthly churn
+    source: "Phase 3 K3 (decision 42): fitted on month to month customers, Telco -0.195 and KKBox -0.091 (KKBox from an unrepresentative 3.6% subset); was -0.2 hard coded in the generator"
+    status: transferred
+  tenure_median_months:
+    value: 33.9
+    range: [8.0, 33.9]
+    unit: median tenure in months of a customer at the failed payment (lognormal); churn is centred here so median churn stays at 15%
+    source: "Phase 3 K1 (decision 42): KKBox train_v2 users 33.9 (Telco 29.0); was 8 hard coded in the generator; 8 kept as the low end because Indian OTT is a younger market"
+    status: transferred
+  tenure_sigma:
+    value: 0.9
+    unit: lognormal spread of tenure
+    source: "assumption from Phase 2 (KKBox quartiles 14.4 / 33.9 / 61.5 imply about 1.08; not adjusted, the K1 rule covers the median only)"
+    status: assumption
+  tenure_max_months:
+    value: 120
+    unit: tenure cap in months
+    source: "decision 47: the major Indian OTT services launched in 2015 to 2016, so about 10 years is the longest possible tenure in 2026; was 60"
+    status: assumption
   email_open_rate_mean:
     value: 0.2584
-    source: "GetResponse via CampaignHQ, Indian average email open rate (Phase 1 decision 5)"
+    range: [0.2584, 0.40]
+    source: "GetResponse via CampaignHQ, Indian average email open rate (Phase 1 decision 5); Churnkey's 40% rule of thumb for transactional email is the top of the sweep (Phase 3 Stage A); the reward's open rate adjustments are centred on this value"
     status: sourced
   history_months:
     value: 12

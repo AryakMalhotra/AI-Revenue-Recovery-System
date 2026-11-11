@@ -1,25 +1,36 @@
-"""Step 3: the reward core (the answer key).
+"""Step 3: the reward core (the answer key), reworked in Phase 3 (decisions 36, 43, 45).
 
-For one situation (the 29 visible features) and one arm, returns the true expected reward,
-measured per rupee owed. The bandit never sees this; it is used to judge methods and run checks.
+Outcomes are driven by the hidden truth: the true cause and the hidden customer type.
 
-  recovery chance = sum over causes of p_cause x level(arm, cause)  + additive adjustments,
-                    capped at 1% and 99% (decision 3)
-  reward          = chance x (1 + retained periods)        value of recovering (decision 20)
-                  - cost x one_over_bill  (discount: share of bill)     (decision 6)
-                  - friction x expected_remaining_months               (decisions 8, 9)
-                  - on the last day: (1 - chance) x 22% x months; none for grace;
-                    full 22% x months for a scheduled retry, which debits after the cutoff (decisions 15, 27)
+  chance(cause, type) = cap( level(arm, cause) + adjustments(visible features) )     (decision 3)
+      adjustments apply only where the level table lets the arm work at all; a "none" or
+      "blocked" cell means the arm cannot recover that cause, so its chance sits on the 1% floor
+      (decision 43). instant fixers recover at the 99% cap; never responds customers ignore
+      email and the update prompt; salary delayed customers are paid 7 days late.
+  reward = chance x (1 + retained periods)                      value of recovering (decision 20)
+         - cost x one_over_bill (discount: share of bill)       (decision 6)
+         - friction x expected_remaining_months                 (decisions 8, 9; the update prompt's
+           friction depends on whether the true cause is a soft decline)
+         - on the last day: (1 - chance) x cutoff penalty x months; none for grace; the full penalty
+           for a scheduled retry, which debits after the cutoff (decisions 15, 27). The cutoff
+           penalty takes friction_scale like every other friction (decision 40).
+
+The answer key is the expected reward given what can be known: a belief over (cause, type) pairs,
+starting from Layer 2's calibrated belief q times the hidden type shares, and updated after every
+day the payment was not recovered (decision 45). Reward is linear in the chance once the belief is
+fixed, so the answer key is exact.
 """
 import numpy as np
 
-from .features import CAUSES
+from .features import CAUSES, SOFT_CAUSES
 
 ARMS = {1: "retry_immediately", 2: "retry_on_schedule", 3: "email",
         4: "payment_method_update_prompt", 5: "grace_period", 6: "small_discount",
         7: "escalate_to_human", 8: "no_action"}
 RETRY_ARMS = (1, 2)
 CONTACT_ARMS = (3, 4)          # what a "never responds" customer ignores
+TYPES = ["none", "salary_delayed", "never_responds", "instant_fixer"]
+SOFT = np.array([c in SOFT_CAUSES for c in CAUSES], float)
 
 
 class RewardModel:
@@ -29,6 +40,8 @@ class RewardModel:
         k_retry, k_self = rl["scale_retry"]["value"], rl["scale_self"]["value"]
         k_arm = {1: k_retry, 2: k_retry, 5: k_self, 8: k_self}
         self.levels = {a: k_arm.get(a, 1.0) * np.array([lv[x] for x in rl["table"][ARMS[a]]]) for a in ARMS}
+        # where the arm can work at all: adjustments apply only there (decision 43)
+        self.works = {a: np.array([x not in ("none", "blocked") for x in rl["table"][ARMS[a]]]) for a in ARMS}
         retry_adj = {"payday_arm2_at_payday", "payday_arm2_per_day", "upi_arm2_extra",
                      "wait_retry_per_day", "retry_per_attempt", "retry_per_prior_failure"}
         self.adj = {n: (k_retry * v if n in retry_adj else v)
@@ -37,8 +50,10 @@ class RewardModel:
         self.annual_div = rl["retained_periods_annual_divisor"]["value"]
         self.cap_lo = cfg["reward"]["recovery_cap_low"]["value"]
         self.cap_hi = cfg["reward"]["recovery_cap_high"]["value"]
-        self.cutoff_pen = cfg["reward"]["access_cutoff_friction"]["value"]
         fs = cfg["reward"]["friction_scale"]["value"]
+        scaled = cfg["reward"].get("cutoff_takes_friction_scale", {"value": False})["value"]
+        self.cutoff_pen = cfg["reward"]["access_cutoff_friction"]["value"] * (fs if scaled else 1.0)
+        self.open_centre = cfg["population"]["email_open_rate_mean"]["value"]
         fr = {k: v["value"] * fs for k, v in cfg["friction"].items()}
         self.fr = fr
         c = cfg["cost"]
@@ -50,17 +65,14 @@ class RewardModel:
         ht = cfg["hidden_types"]
         self.types = {t: ht[t]["value"] for t in ("salary_delayed", "never_responds", "instant_fixer")}
         self.types["none"] = 1 - sum(self.types.values())
+        self.type_w = np.array([self.types[t] for t in TYPES])
         self.salary_delay = ht["salary_delayed"]["delay_days"]
 
     # ------------------------------------------------------------ recovery chance
-    def raw_chance(self, f, arm, payday_shift=0, ignores_contact=False):
-        """Uncapped recovery chance. Linear in the visible features."""
-        if ignores_contact and arm in CONTACT_ARMS:
-            return 0.0
+    def adjustment(self, f, arm, payday_shift=0):
+        """Additive adjustments, linear in the visible features (cause independent)."""
         a = self.adj
-        p = np.array([f[f"p_{c}"] for c in CAUSES])
-        x = float(p @ self.levels[arm])
-        x += a.get("natural_baseline", 0.0)
+        x = a.get("natural_baseline", 0.0)
         x += a["age_per_day"] * f["days_since_first_failure"]
         if arm in RETRY_ARMS:
             x += a["wait_retry_per_day"] * f["days_since_last_attempt"]
@@ -70,11 +82,11 @@ class RewardModel:
             x += a["payday_arm2_at_payday"] + a["payday_arm2_per_day"] * (f["days_to_next_payday"] + payday_shift)
             x += a["upi_arm2_extra"] * f["pm_upi_autopay"]
         if arm == 3:
-            x += a["email_per_open_rate"] * (f["past_email_open_rate"] - 0.2584)
+            x += a["email_per_open_rate"] * (f["past_email_open_rate"] - self.open_centre)
             x += a["email_per_recent_email"] * f["emails_sent_7d"]
         if arm == 4:
             x += a["prompt_per_engagement"] * (f["engagement_score"] - 0.5)
-            x += a.get("prompt_per_open_rate", 0.0) * (f["past_email_open_rate"] - 0.2584)
+            x += a.get("prompt_per_open_rate", 0.0) * (f["past_email_open_rate"] - self.open_centre)
         if arm in (3, 5, 8):
             x += a["self_fix_per_history"] * (f["historical_recovery_rate"] - 0.5)
         if arm in (3, 5):
@@ -84,24 +96,42 @@ class RewardModel:
             x += a["discount_per_cancellation"] * f["prior_cancellation_count"]
         return x
 
+    def raw_by_cause(self, f, arm, payday_shift=0):
+        """Uncapped chance for each true cause, ordinary customer type."""
+        return self.levels[arm] + np.where(self.works[arm], self.adjustment(f, arm, payday_shift), 0.0)
+
     def cap(self, x):
-        return min(max(x, self.cap_lo), self.cap_hi)
+        return np.clip(x, self.cap_lo, self.cap_hi)
 
-    def chance(self, f, arm, hidden="none"):
-        """Capped chance for a customer whose hidden type is known (used by the day engine)."""
-        if hidden == "instant_fixer":
-            return self.cap_hi
-        return self.cap(self.raw_chance(
-            f, arm,
-            payday_shift=self.salary_delay if hidden == "salary_delayed" else 0,
-            ignores_contact=hidden == "never_responds"))
+    def chance_table(self, f, arm):
+        """Capped chance for every (cause, hidden type) pair: a 6 x 4 array, columns in TYPES order."""
+        t = np.empty((6, 4))
+        t[:, 0] = self.cap(self.raw_by_cause(f, arm))
+        t[:, 1] = self.cap(self.raw_by_cause(f, arm, self.salary_delay)) if arm == 2 else t[:, 0]
+        t[:, 2] = self.cap(np.zeros(6)) if arm in CONTACT_ARMS else t[:, 0]
+        t[:, 3] = self.cap_hi
+        return t
 
-    def expected_chance(self, f, arm):
-        """Chance averaged over the hidden types the bandit cannot see (decision 13)."""
-        return sum(w * self.chance(f, arm, t) for t, w in self.types.items())
+    def prior(self, q):
+        """Belief over (cause, type) before any attempt: calibrated cause belief x type shares."""
+        q = np.asarray(q, float)
+        return np.outer(q / q.sum(), self.type_w)
+
+    def prior_from_features(self, f):
+        """Belief when only the reported probabilities are known (sampled or constructed situations).
+        Exact when Layer 2 is calibrated; otherwise an approximation, labelled where used."""
+        return self.prior([f[f"p_{c}"] for c in CAUSES])
+
+    @staticmethod
+    def update(belief, table):
+        """Belief after a day on which the payment was not recovered."""
+        b = belief * (1.0 - table)
+        return b / b.sum()
 
     # ------------------------------------------------------------ reward
-    def reward_from_chance(self, f, arm, chance):
+    def reward_from_chance(self, f, arm, chance, soft=None):
+        """Reward pieces for a given recovery chance. `soft` is the chance the true cause is a soft
+        decline (1 or 0 when the cause is known); it only matters for the update prompt's friction."""
         months = f["expected_remaining_months"]
         retained = self.retained / (self.annual_div if f["billing_annual"] else 1)
         value = chance * (1 + retained)
@@ -114,8 +144,9 @@ class RewardModel:
         elif arm == 3:
             friction = fr["email_first"] + fr["email_per_extra"] * f["emails_sent_7d"]
         elif arm == 4:
-            p_soft = f["p_insufficient_funds"] + f["p_do_not_honor"] + f["p_processing_error"]
-            friction = fr["update_prompt_soft"] * p_soft + fr["update_prompt_hard"] * (1 - p_soft)
+            if soft is None:
+                soft = f["p_insufficient_funds"] + f["p_do_not_honor"] + f["p_processing_error"]
+            friction = fr["update_prompt_soft"] * soft + fr["update_prompt_hard"] * (1 - soft)
         else:
             friction = {5: fr["grace_period"], 6: fr["small_discount"],
                         7: fr["escalate_to_human"], 8: fr["no_action"]}[arm]
@@ -130,7 +161,13 @@ class RewardModel:
         return {"value": value, "cost": cost, "friction": friction, "cutoff": cutoff,
                 "reward": value - cost - friction - cutoff}
 
-    def expected_reward(self, f, arm):
-        """True expected reward given what the bandit can see. Exact, because the
-        reward is linear in the chance once the situation is fixed."""
-        return self.reward_from_chance(f, arm, self.expected_chance(f, arm))["reward"]
+    def expected_reward(self, f, arm, belief=None, table=None):
+        """The answer key: expected reward of `arm` today given the belief over (cause, type).
+        With no belief given, the reported probabilities stand in for the calibrated belief."""
+        if belief is None:
+            belief = self.prior_from_features(f)
+        if table is None:
+            table = self.chance_table(f, arm)
+        chance = float((belief * table).sum())
+        soft = float(belief.sum(axis=1) @ SOFT)
+        return self.reward_from_chance(f, arm, chance, soft)["reward"]

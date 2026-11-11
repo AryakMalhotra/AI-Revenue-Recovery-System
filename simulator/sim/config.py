@@ -35,7 +35,8 @@ def validate(cfg):
         if p.get("status") not in ALLOWED_STATUS:
             errors.append(f"{name}: status must be one of {sorted(ALLOWED_STATUS)}")
         r = p.get("range")
-        if r is not None and all(isinstance(x, (int, float)) for x in r):
+        # numeric ranges only (a [true, false] range lists the two settings a sweep tries)
+        if r is not None and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in r):
             lo, hi = r
             if lo > hi:
                 errors.append(f"{name}: range low above high")

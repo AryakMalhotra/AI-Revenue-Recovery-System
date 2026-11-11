@@ -47,10 +47,10 @@ def analyse(cfg, rm, rows):
     for i, ((ep, r), f) in enumerate(zip(rows, feats)):
         rew = {}
         for a in ARMS:
-            R[i, a - 1] = rm.expected_reward(f, a)
+            R[i, a - 1] = rm.expected_reward(f, a, r["belief"])     # belief updated along the episode
             if a in r["allowed"]:
                 rew[a] = R[i, a - 1]
-                raw = rm.raw_chance(f, a)
+                raw = rm.raw_by_cause(f, a)[ep.cause_i]            # true cause, ordinary customer
                 cap_total += 1
                 cap_hits += int(raw < rm.cap_lo or raw > rm.cap_hi)
         best[best_arm(rew)] += 1
@@ -83,7 +83,7 @@ def analyse(cfg, rm, rows):
     sample = rng.choice(n, size=min(2000, n), replace=False)
     for i in sample:
         ep, r = rows[i]
-        h = history_features(ep.sc["log"], as_of=r["day"])
+        h = history_features(ep.sc["log"], as_of=r["day"], open_prior=ep.sc["open_prior"])
         f = feats[i]
         bad += any(abs(f[k] - h[k]) > 1e-12 for k in HIST)
     return {"n": n, "shares": shares, "cap": cap_hits / cap_total, "close_share": close / n,

@@ -4,7 +4,9 @@ Run from the simulator folder:  python -m sim.checks  [number_of_scenarios]
 
 Situations here are SAMPLED, not reached by real episodes: each step 2 scenario is moved
 to a random day of its cycle with plausible counters. Results are provisional; the binding
-run is step 6, on situations that episodes actually reach.
+run is step 6, on situations that episodes actually reach. A sampled situation has no record of
+which attempts failed, so its answer key uses the day 0 belief (calibrated q x type shares);
+the binding run uses the belief updated along the real episode (decision 45).
 """
 import sys
 import numpy as np
@@ -26,7 +28,7 @@ def sample_situation(sc, rng, cutoff):
     f["days_since_last_attempt"] = 0 if t == 0 else int(rng.integers(0, min(t, 4) + 1))
     day = (sc["day_of_month"] + t - 1) % MONTH_DAYS + 1
     f["days_to_next_payday"] = 0 if (day == MONTH_DAYS or day <= 7) else MONTH_DAYS - day
-    h = history_features(sc["log"], as_of=t)
+    h = history_features(sc["log"], as_of=t, open_prior=sc["open_prior"])
     for k in ("engagement_score", "past_email_open_rate", "prior_failures_90d",
               "historical_recovery_rate", "prior_cancellation_count"):
         f[k] = h[k]
@@ -56,9 +58,10 @@ def run(cfg, n=4000, seed=2026):
         allowed, _ = allowed_arms(f, state, cfg)
         allowed_log.append(allowed)
         rewards = {}
+        belief = rm.prior(sc["q"])
         for a in ARMS:
-            r = rm.expected_reward(f, a)
-            raw = rm.raw_chance(f, a)
+            r = rm.expected_reward(f, a, belief)
+            raw = rm.raw_by_cause(f, a)[sc["cause_idx"]]     # true cause, ordinary customer
             X[a].append([f[k] for k in ALL])
             Y[a].append(r)
             tags[a].append((f["days_to_access_cutoff"] == 1, f["billing_annual"] == 1.0))
@@ -128,6 +131,7 @@ def tricky_cases(cfg, gen, rm):
             [0.10, 0.05, 0.70, 0.10, 0.02, 0.03], pm_upi_autopay=0.0, pm_enach=0.0,
             amount_log=np.log(499), _bill=499, days_since_first_failure=3, days_to_access_cutoff=cutoff - 3,
             attempt_number=1, days_since_last_attempt=2),
+        # probabilities given here are treated as a calibrated belief (Layer 2 calibrated)
         "2 insufficient funds, cutoff in 2 days, payday in 3": make(
             [0.85, 0.0, 0.0, 0.10, 0.01, 0.04], days_to_access_cutoff=2, days_to_next_payday=3,
             days_since_first_failure=cutoff - 2, attempt_number=2, days_since_last_attempt=2),

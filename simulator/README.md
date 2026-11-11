@@ -1,11 +1,12 @@
-# AI Revenue Manager: simulator (Phase 2)
+# AI Revenue Manager: simulator (Phase 2, reworked in Phase 3)
 
 Folder layout
   config/simulator.yaml    every number the simulator uses, with source and status
   sim/config.py            checks the config and prints the parameter to source table
   sim/features.py          the 29 bandit features and the 5 helper features
   sim/generator.py         step 2: builds one failed payment (customer, history, cause, Layer 2 view)
-  sim/reward.py            step 3: the reward core (true expected reward per arm)
+  sim/reward.py            step 3: the reward core; chances per true cause and hidden type, and the
+                           answer key from a belief updated after each failed day (Phase 3, decisions 36 to 45)
   sim/masks.py             masking rules shared with the policy engine
   sim/checks.py            step 3 provisional checks
   sim/engine.py            step 4: the day engine (plays a failed payment day by day)
@@ -15,7 +16,8 @@ Folder layout
   sim/binding.py           step 6: the binding run of all checks on situations episodes reach
   sim/datasets.py          step 7: builds the training pool, test set and logged history store
   tests/test_datasets.py   step 7 checks
-  tests/test_generator.py  step 2 checks and calibration report
+  tests/test_generator.py  step 2 checks and calibration report (incl. Layer 2 calibration error, T5)
+  sim/population_check.py  Phase 3 Stage A: K1 to K6 against KKBox and Telco (needs data/phase0)
   step0_friction_test.py   the friction scale test behind decision 20
 
 Setup (once, from the AI-Revenue-Manager folder, with the venv active)
@@ -24,7 +26,7 @@ Setup (once, from the AI-Revenue-Manager folder, with the venv active)
 Run from inside the simulator folder:
   python -m sim.config config/simulator.yaml            check the config
   python -m sim.config config/simulator.yaml --table    parameter to source table
-  python -m pytest tests -q                             all checks (expect: 21 passed)
+  python -m pytest tests -q                             all checks (expect: 29 passed)
   python -m tests.test_generator                        step 2 calibration report
   python -m sim.checks                                  step 3 provisional checks
   python -m tests.test_engine                           step 4 episode report

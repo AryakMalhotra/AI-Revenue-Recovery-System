@@ -45,6 +45,27 @@ def test_layer2_accuracy_near_target():
     assert abs(DF.top_guess_right.mean() - target) < 0.03
 
 
+def test_layer2_calibration_error():
+    """T5: Layer 2's expected calibration error is at most 0.01 with the knob at 0, and within
+    0.01 of its set value otherwise (200,000 draws of Layer 2 alone)."""
+    target = CFG["population"]["layer2_target_ece"]["value"]
+    conf, hit, _ = GEN.layer2_sample(200_000, 3)
+    assert abs(Generator.ece(conf, hit) - target) <= 0.01
+    cfg0 = copy.deepcopy(CFG)
+    cfg0["population"]["layer2_target_ece"]["value"] = 0.0
+    g0 = Generator(cfg0)
+    assert g0.temperature == 1.0
+    conf, hit, _ = g0.layer2_sample(200_000, 4)
+    assert Generator.ece(conf, hit) <= 0.01
+
+
+def test_true_cause_is_drawn_from_the_calibrated_belief():
+    """Decision 36: the share of each true cause matches the average calibrated belief q."""
+    q = DF[[f"q_{c}" for c in CAUSES]].mean()
+    share = DF.true_cause.value_counts(normalize=True).reindex(CAUSES).fillna(0)
+    assert np.allclose(q.values, share.values, atol=0.02)
+
+
 def test_history_uses_only_past_events():
     """Decision 16: adding events on or after the decision day must not change any feature."""
     sc = GEN.scenario(7)
@@ -72,6 +93,10 @@ def report():
     print(DF.true_cause.value_counts(normalize=True).reindex(CAUSES).round(3).to_string())
     print(f"\nSoft decline share: {DF.soft.mean():.3f}   (Phase 1 and Solidgate: 0.70 to 0.90)")
     print(f"Layer 2 top guess right: {DF.top_guess_right.mean():.3f}   (target 0.75)")
+    conf, hit, _ = GEN.layer2_sample(200_000, 3)
+    print(f"Layer 2 calibration error: {Generator.ece(conf, hit):.3f}   (target "
+          f"{CFG['population']['layer2_target_ece']['value']}; temperature {GEN.temperature:.3f})")
+    print(f"Tenure: median {np.exp(DF.tenure_log).median():.1f} months  (KKBox 33.9, decision 42)")
     print(f"Annual billing: {DF.billing_annual.mean():.3f}   Entry plans: {DF.is_entry_plan.mean():.3f}")
     print(f"Bill: median {DF.bill.median():.0f}, max {DF.bill.max():.0f}")
     print(f"Monthly churn: median {DF.monthly_churn.median():.3f}  (anchor 0.15)")
