@@ -60,22 +60,34 @@ def bisect(fn, target, lo, hi, steps=10):
     return (lo + hi) / 2
 
 
-def search(cfg, n=1500):
+def search(cfg, n=1500, verbose=True, fixed=()):
     """Each knob moves exactly one target, so three one dimensional searches suffice:
-    scale_self -> no action, scale_retry -> retries only, friction_scale -> email sequence cancellation."""
+    scale_self -> no action, scale_retry -> retries only, friction_scale -> email sequence cancellation.
+    Knobs named in `fixed` keep their config value (used by the Stage F sweeps, decision 52)."""
     t = cfg["calibration"]["targets"]
+    rl = cfg["recovery_levels"]
     start = cfg["seeds"]["small_batch"]["start"]
     gen = Generator(cfg)
-    k_self = bisect(lambda k: evaluate(with_knobs(cfg, k_self=k), ["no_action"], start, n, gen)["no_action"]["recovered"],
-                    t["no_action"]["value"], 0.0, 4.0)
-    print(f"  scale_self {k_self:.4f}")
-    k_retry = bisect(lambda k: evaluate(with_knobs(cfg, k_retry=k, k_self=k_self), ["retries_only"], start, n, gen)["retries_only"]["recovered"],
-                     t["retries_only"]["value"], 0.0, 2.0)
-    print(f"  scale_retry {k_retry:.4f}")
-    c = with_knobs(cfg, k_retry, k_self, 1.0)
-    r1 = evaluate(c, ["emails_only"], start, n, gen)["emails_only"]["friction_rate"]
-    fr = t["email_sequence_cancellation"]["value"] / r1      # friction is linear in its scale
-    print(f"  email cadence adds {r1:.3f} cancellation at friction_scale 1, so friction_scale {fr:.4f}")
+    say = print if verbose else (lambda *a, **k: None)
+    if "scale_self" in fixed:
+        k_self = rl["scale_self"]["value"]
+    else:
+        k_self = bisect(lambda k: evaluate(with_knobs(cfg, k_self=k), ["no_action"], start, n, gen)["no_action"]["recovered"],
+                        t["no_action"]["value"], 0.0, 4.0)
+    say(f"  scale_self {k_self:.4f}")
+    if "scale_retry" in fixed:
+        k_retry = rl["scale_retry"]["value"]
+    else:
+        k_retry = bisect(lambda k: evaluate(with_knobs(cfg, k_retry=k, k_self=k_self), ["retries_only"], start, n, gen)["retries_only"]["recovered"],
+                         t["retries_only"]["value"], 0.0, 2.0)
+    say(f"  scale_retry {k_retry:.4f}")
+    if "friction_scale" in fixed:
+        fr = cfg["reward"]["friction_scale"]["value"]
+    else:
+        c = with_knobs(cfg, k_retry, k_self, 1.0)
+        r1 = evaluate(c, ["emails_only"], start, n, gen)["emails_only"]["friction_rate"]
+        fr = t["email_sequence_cancellation"]["value"] / r1      # friction is linear in its scale
+        say(f"  email cadence adds {r1:.3f} cancellation at friction_scale 1, so friction_scale {fr:.4f}")
     return k_retry, k_self, fr
 
 
