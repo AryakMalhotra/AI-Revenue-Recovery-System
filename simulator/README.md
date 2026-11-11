@@ -33,3 +33,4 @@ Run from inside the simulator folder:
   python -m sim.binding                                 step 6 binding run (about 1 minute)
   python -m sim.datasets                                step 7 build all datasets into data/generated (about 3 to 5 minutes)
   python step0_friction_test.py                         friction test
+  python -m sim.population_check                        Phase 3 K1 to K6 vs KKBox and Telco (needs data/phase0)
