@@ -1,0 +1,498 @@
+# AI Revenue Manager: simulator configuration (Phase 2, step 1)
+#
+# Every tunable number lives here. Each parameter is a block with:
+#   value   : the default used in the main runs
+#   range   : [low, high] used by the sensitivity sweeps (omit if not swept)
+#   unit    : what the number means
+#   source  : where it comes from (Phase 0 table section, Phase 1 decision, or publisher)
+#   status  : sourced | transferred | assumption | gap
+#               sourced     = Indian or directly applicable published figure
+#               transferred = global figure, assumed to transfer to India (Phase 1 decision list)
+#               assumption  = our stated choice, always swept or defended
+#               calibrated  = tuned so the simulator reproduces sourced targets (step 5)
+#               gap         = not yet set; filled in steps 2 to 5, value is a placeholder
+#   changes : log of every change made after a check, with date and reason (decision 18)
+#
+# Spec: Phase 1 Simulator Spec, decisions 1 to 16. Phase 2 decisions 17 to 20 in the Phase 2 doc.
+
+meta:
+  market: India
+  currency: INR
+  decision_granularity: one decision per day per failed payment   # Phase 1 locked list
+  spec_version: "Phase 1 (11 Nov 2026) + Phase 2 decisions 17 to 20"
+
+# ---------------------------------------------------------------- seeds
+# Separate, non overlapping seed blocks so training, test and logged history never share a scenario.
+seeds:
+  training_pool: {start: 1_000_000, count: 200_000}
+  test_set:      {start: 5_000_000, count: 30_000}
+  logged_history: {start: 8_000_000, count: 50_000}
+  small_batch:   {start: 9_000_000, count: 5_000}
+  run_seeds:     {start: 100, count: 20}      # at least 20 seeded runs (Phase 2 goal)
+
+# ---------------------------------------------------------------- bandit input (29 features)
+features:
+  base:
+    - p_insufficient_funds
+    - p_expired_card
+    - p_do_not_honor
+    - p_processing_error
+    - p_suspected_fraud
+    - p_hard_other
+    - attempt_number
+    - emails_sent_7d
+    - days_since_last_attempt
+    - days_since_first_failure
+    - days_to_next_payday
+    - days_to_access_cutoff
+    - amount_log
+    - pm_upi_autopay
+    - pm_enach
+    - tenure_log
+    - expected_remaining_months     # replaces clv_estimate (decision 1)
+    - billing_annual
+    - is_entry_plan
+    - engagement_score
+    - past_email_open_rate
+    - prior_failures_90d
+    - historical_recovery_rate
+    - prior_cancellation_count
+  helpers:                          # computed from visible features only, no new information
+    - extra_emails_x_months         # decision 2
+    - extra_retries_x_months        # decision 2
+    - p_soft_x_months               # decision 2
+    - one_over_bill                 # decision 6
+    - last_day_x_months             # decision 15
+  history_features:                 # must use only events before the decision (decision 16)
+    - prior_failures_90d
+    - historical_recovery_rate
+    - engagement_score
+    - past_email_open_rate
+    - prior_cancellation_count
+
+arms:
+  1: retry_immediately
+  2: retry_on_schedule
+  3: email
+  4: payment_method_update_prompt
+  5: grace_period
+  6: small_discount
+  7: escalate_to_human
+  8: no_action
+
+# ---------------------------------------------------------------- reward (per rupee owed)
+reward:
+  retained_months_on_recovery:
+    value: 4.6
+    range: [2.3, 6.9]
+    unit: months credited on recovery, on top of the bill (recovery term = chance x (1 + value))
+    source: Recurly 2024 State of Subscriptions, +141 median days retained after recovery; decision 20
+    status: transferred
+  recovery_cap_low:
+    value: 0.01
+    unit: probability
+    source: decision 3
+    status: assumption
+  recovery_cap_high:
+    value: 0.99
+    unit: probability
+    source: decision 3
+    status: assumption
+  access_cutoff_friction:
+    value: 0.22
+    range: [0.11, 0.33]
+    unit: extra cancellation probability when access is cut off
+    source: PYMNTS service cut off, Phase 0 section 10; decision 9
+    status: transferred
+  noise_sd:
+    value: 0.0
+    unit: extra noise on reward beyond the recovery coin flip
+    source: decision 12, luck enters through the recovery coin flip only
+    status: assumption
+  friction_mode:
+    value: expected
+    source: decision 12, friction subtracted at expected value, no cancellation coin flip
+    status: assumption
+  friction_scale:
+    value: 0.1623
+    range: [0.0812, 0.2435]
+    unit: multiplier on every friction value (sweep is 0.5x to 1.5x of the calibrated value)
+    source: "step 5: tuned so the Phase 0 email cadence (days 0, 3, 7, 10, 13) adds about 8.5% cancellation in total, the middle of the 5 to 12% of customers who actively cancel after dunning emails (FlyCode, Kinde; Phase 0, secondary) (decision 31)"
+    status: calibrated
+    changes:
+      - "11 Nov 2026, decision 31: 1.0 to 0.1623 so the Phase 0 email cadence adds 8.4% cancellation (sourced 5 to 12%); per contact survey figures overstate real cancellation about 6x; sweep is now 0.5x to 1.5x of this value"
+
+# ---------------------------------------------------------------- arm cost (rupees, decision 6)
+cost:
+  retry_immediately:
+    value: 5
+    range: [0, 15]
+    unit: INR per attempt
+    source: Cashfree UPI AutoPay presentation fee (5 below 1,000, 15 at or above); Razorpay charges on success only
+    status: sourced
+  retry_on_schedule:
+    value: 5
+    range: [0, 15]
+    unit: INR per attempt
+    source: as retry_immediately
+    status: sourced
+  email:
+    value: 0
+    unit: INR
+    source: negligible sending cost
+    status: assumption
+  payment_method_update_prompt:
+    value: 0
+    unit: INR to send
+    source: link in a message; Cashfree mandate creation 7.5 charged on success only
+    status: assumption
+  grace_period:
+    value: 0
+    unit: INR direct
+    source: marginal cost of a few days of digital access is negligible; non payment risk sits in recovery chance
+    status: assumption
+  small_discount:
+    value: 0.10
+    range: [0.05, 0.20]
+    unit: share of the bill
+    source: business policy choice
+    status: assumption
+  escalate_to_human:
+    value: 50
+    range: [25, 100]
+    unit: INR per case
+    source: Payscale INR 2.02 lakh a year (AmbitionBox range 1.2 to 4.5 lakh), 2,000 h, x2 overheads, 12 min per case
+    status: assumption
+  no_action:
+    value: 0
+    unit: INR
+    source: by definition
+    status: sourced
+
+# ---------------------------------------------------------------- friction (decisions 8 and 9)
+# Extra cancellation probability relative to a silent retry, multiplied by expected_remaining_months.
+friction:
+  retry_first:
+    value: 0.0
+    unit: probability
+    source: Phase 0 section 10, silent retry is the zero point
+    status: transferred
+  retry_per_extra:
+    value: 0.024
+    unit: probability per extra prior retry
+    source: Phase 0 section 10
+    status: transferred
+  schedule_notice:
+    value: 0.03
+    range: [0.0, 0.06]
+    unit: probability, added to arm 2 for the 24 hour bank notice
+    source: decision 4, half of one email
+    status: assumption
+  email_first:
+    value: 0.06
+    unit: probability
+    source: PYMNTS, Phase 0 section 10
+    status: transferred
+  email_per_extra:
+    value: 0.055
+    unit: probability per extra email in the same 7 days
+    source: Phase 0 section 10
+    status: transferred
+  update_prompt_soft:
+    value: 0.21
+    unit: probability, on soft declines
+    source: Phase 0 section 10
+    status: transferred
+  update_prompt_hard:
+    value: 0.13
+    unit: probability, on expired card and hard declines
+    source: decision 9
+    status: assumption
+  grace_period:
+    value: 0.0
+    range: [0.0, 0.05]
+    unit: probability
+    source: decision 9
+    status: assumption
+  small_discount:
+    value: 0.0
+    range: [0.0, 0.05]
+    unit: probability
+    source: decision 9
+    status: assumption
+  escalate_to_human:
+    value: 0.14
+    range: [0.07, 0.21]
+    unit: probability
+    source: PYMNTS phone 31% vs email 23%, plus 6 pp email base; decision 8
+    status: transferred
+  no_action:
+    value: 0.0
+    unit: probability
+    source: by definition
+    status: sourced
+
+# ---------------------------------------------------------------- episode clock
+episode:
+  access_cutoff_days:
+    value: 14
+    range: [7, 21]
+    unit: days after first failure
+    source: Stripe recommends about 8 attempts over about 2 weeks (Phase 0); proposed in Phase 1 chat
+    status: assumption
+  grace_extension_days:
+    value: 7
+    range: [3, 7]
+    unit: days added to the cutoff by arm 5
+    source: policy choice, confirmed 11 Nov 2026 (decision 21)
+    status: assumption
+  schedule_debit_delay_days:
+    value: 1
+    unit: days before an arm 2 debit can run
+    source: RBI 24 hour pre transaction notification; decision 4
+    status: sourced
+  credit_delayed_recovery_to_cause: true     # decision 19
+  payday_window:
+    value: [-1, 7]
+    unit: days relative to the 1st of the month (last day of month to the 7th)
+    source: IANS via Darpan; StartupTalky
+    status: sourced
+
+# ---------------------------------------------------------------- masks (fixed rules, logged)
+masks:
+  general_retry_limit:
+    value: 8
+    unit: retries per cycle
+    source: Stripe up to 8 attempts over about 2 weeks (Phase 0)
+    status: transferred
+  upi_same_day_retries:
+    value: 3
+    unit: retries per debit attempt, inside execution hours
+    source: NPCI via Paytm, 1 attempt plus up to 3 retries; decision 4
+    status: sourced
+  upi_execution_hours: "21:30-10:00, 13:00-17:00"   # D91 Labs; daily decisions assume a slot exists
+  grace_per_cycle:
+    value: 1
+    source: Phase 1 masking rules
+    status: assumption
+  discount_per_12_months:
+    value: 1
+    source: Phase 1 masking rules
+    status: assumption
+  update_prompt_limit:
+    value: 2
+    unit: per cycle
+    source: policy choice, confirmed 11 Nov 2026 (decision 21)
+    status: assumption
+  escalation_limit:
+    value: 1
+    unit: per cycle
+    source: policy choice, confirmed 11 Nov 2026 (decision 21)
+    status: assumption
+  fraud_block_threshold:
+    value: 0.5
+    unit: p_suspected_fraud above which discount and grace are blocked
+    source: policy choice, confirmed 11 Nov 2026 (decision 21)
+    status: assumption
+  block_retries_while_debit_pending: true    # decision 19
+  discount_used_12m_share:
+    value: 0.10
+    range: [0.0, 0.2]
+    unit: share of customers who already used their once a year discount at the start of the episode
+    source: "no source; step 4 engine choice (decision 29)"
+    status: assumption
+
+# ---------------------------------------------------------------- population (step 2, decision 22)
+# Cause mix is set PER PAYMENT METHOD. The overall mix (and the soft decline share) is an output,
+# checked against Phase 1's 70 to 90% soft, not an input. Global card figures apply to cards only.
+population:
+  payment_method_share:          # share of subscribers (not of failures)
+    upi_autopay: {value: 0.53, range: [0.53, 0.60], source: "Equentis citing Moneycontrol and NPCI (Jan 2025); The Mainstream", status: sourced}
+    card:        {value: 0.31, range: [0.25, 0.31], source: "as above", status: sourced}
+    enach:       {value: 0.16, source: "remainder; Phase 1 lists the rest as netbanking, treated as e-NACH", status: assumption}
+  failure_rate:                  # share of renewal debits that fail, by method
+    upi_autopay: {value: 0.12, range: [0.08, 0.90], source: "productgrowth.in 8 to 15% (weak) vs NPCI via Mint 55 to 90% (Aug 2025)", status: sourced}
+    card:        {value: 0.025, range: [0.02, 0.03], source: "productgrowth.in, card mandates 2 to 3% (weak)", status: sourced}
+    enach:       {value: 0.225, range: [0.10, 0.45], source: "NPCI via Business Standard, 22.5% Apr 2022, peak above 45% (loans)", status: transferred}
+  cause_mix:                     # order: insufficient_funds, expired_card, do_not_honor, processing_error, suspected_fraud, hard_other
+    card:
+      value: [0.405, 0.125, 0.075, 0.295, 0.05, 0.05]
+      source: "Churnkey 40.5% insufficient and 7.5% do not honor; Payway 10 to 15% expired; fraud 5% (Recurly decline table, search snippet only, unverified); hard other 5% so hard declines total 22.5%; processing error is the remainder"
+      status: transferred
+    upi_autopay:
+      value: [0.60, 0.0, 0.0, 0.20, 0.01, 0.19]
+      source: "NPCI via Mint: failures mainly insufficient balance and incorrect details; 20M mandates revoked monthly (Business Standard) go to hard other; split is an assumption; no expired cards or do not honor on UPI"
+      status: assumption
+    enach:
+      value: [0.65, 0.0, 0.0, 0.15, 0.01, 0.19]
+      source: "PhonePe Business: insufficient funds 60 to 70% of NACH returns; rest split between technical and account or mandate problems (assumption)"
+      status: transferred
+  hard_other_scale:
+    value: 1.0
+    range: [0.5, 2.0]
+    unit: multiplier on hard_other for every method, remainder rebalanced into processing_error
+    source: "Indian mandate revocations push hard declines up; global sources say 10 to 20% hard"
+    status: assumption
+  month_end_tilt:
+    value: {days_1_7: 0.6, days_8_15: 1.0, days_16_end: 1.3}
+    unit: multiplier on insufficient funds weight by day of month
+    source: "direction from EY and Refyne (80% run out before month end, 34% by mid month, n = 3,010); sizes are an assumption"
+    status: assumption
+  layer2_top_guess_accuracy:
+    value: 0.75
+    range: [0.60, 0.90]
+    unit: share of failures where Layer 2's most likely cause is the true cause
+    source: "no source; single knob, swept"
+    status: assumption
+  plan_menu:                     # price in INR per billing period; category first, then plan (decision 26)
+    value:
+      ott:
+        weight: 0.60
+        monthly:
+          - {name: jiohotstar_entry, price: 79,  entry: true,  weight: 0.25}
+          - {name: netflix_mobile,   price: 149, entry: true,  weight: 0.20}
+          - {name: netflix_basic,    price: 199, entry: false, weight: 0.15}
+          - {name: prime_monthly,    price: 299, entry: false, weight: 0.20}
+          - {name: netflix_standard, price: 499, entry: false, weight: 0.12}
+          - {name: netflix_premium,  price: 649, entry: false, weight: 0.08}
+        annual:
+          - {name: sonyliv_mobile_annual, price: 599,  entry: true,  weight: 0.40}
+          - {name: prime_annual,          price: 1499, entry: false, weight: 0.60}
+      music:
+        weight: 0.10
+        monthly:
+          - {name: spotify_student,  price: 69,  entry: true,  weight: 0.30}
+          - {name: spotify_standard, price: 139, entry: false, weight: 0.70}
+        annual: []
+      productivity:
+        weight: 0.10
+        monthly:
+          - {name: m365_personal_monthly, price: 689, entry: false, weight: 1.0}
+        annual:
+          - {name: m365_personal_annual, price: 6899, entry: false, weight: 1.0}
+      fitness:
+        weight: 0.10
+        monthly:
+          - {name: cultpass_elite_monthly, price: 958, entry: false, weight: 1.0}
+        annual:
+          - {name: cultpass_home_annual, price: 1859, entry: true, weight: 1.0}
+      edtech:
+        weight: 0.10
+        monthly:
+          - {name: unacademy_plus,   price: 2083, entry: false, weight: 0.70}
+          - {name: unacademy_iconic, price: 3194, entry: false, weight: 0.30}
+        annual: []
+    source: "OTT: Decentro (JioHotstar 79), TechRadar (Netflix 149 to 649), StartupTalky (Prime 299, 1,499), S&P Global (SonyLIV 599 a year). Music: Business Today May 2026 (Spotify 139), Latestly (student 69). Productivity: techmitra 2026 (Microsoft 365 Personal 689 a month, 6,899 a year). Fitness: cure.fit centre page (Elite from 958 a month), cult.fit/live (cultpass Home 12 months 1,859). Edtech: myengineeringbuddy 2026 (Unacademy Plus about 2,083, Iconic about 3,194 a month). Category weights fixed before testing: OTT 148M paid subscriptions vs 15M paid audio (Ormax via Hollywood Reporter) puts OTT far ahead; the rest are assumptions"
+    status: assumption
+  annual_share:
+    value: 0.20
+    range: [0.10, 0.30]
+    source: "YouGov India 2023: 30% prefer annual (preference, an upper bound); Lumikai 2025: monthly strongly preferred. Applies within categories that offer an annual plan"
+    status: assumption
+  churn:
+    value: {median_monthly: 0.15, min: 0.05, max: 0.25, annual_multiplier: 0.5, entry_multiplier: 1.3}
+    unit: monthly churn of a customer who just had a failed payment; remaining months = 1 / churn
+    source: "Recurly: recovered subscribers stay a median 141 days, about 15% a month; Bajaj Broking: Indian OTT 2 to 3% (large) to 5 to 10% or more (mid range); direction for annual and entry from Telco contracts; multipliers are assumptions"
+    status: transferred
+  email_open_rate_mean:
+    value: 0.2584
+    source: "GetResponse via CampaignHQ, Indian average email open rate (Phase 1 decision 5)"
+    status: sourced
+  history_months:
+    value: 12
+    source: "length of the past event log; covers the 90 day and 12 month windows used by features and masks"
+    status: assumption
+  entry_plan_effect:
+    value: small
+    range: [zero, small, large]
+    source: Phase 1 feature 19
+    status: assumption
+
+# ---------------------------------------------------------------- hidden unusual customers (decision 13)
+hidden_types:
+  total_share:
+    value: 0.15
+    range: [0.05, 0.25]
+    source: decision 13
+    status: assumption
+  salary_delayed: {value: 0.05, delay_days: 7, source: "Indian salaries run into the first week", status: assumption}
+  never_responds: {value: 0.05, source: "decision 13", status: assumption}
+  instant_fixer:  {value: 0.05, source: "decision 13", status: assumption}
+
+# ---------------------------------------------------------------- recovery effects (decision 11)
+# Qualitative levels from Phase 1. Step 3 maps each level to a number; step 5 tunes the daily chances.
+recovery_levels:
+  level_values:
+    value: {none: 0.0, low: 0.03, low_to_medium: 0.08, medium: 0.13, medium_to_high: 0.26, high: 0.40, high_near_payday: 0.13, blocked: 0.0}
+    unit: chance of recovery today if this arm is taken, for a customer certain to have that cause
+    changes:
+      - "11 Nov 2026, decision 24: grace period row set to match no action; Phase 1 section 8 says grace recovers nothing directly"
+    source: "starting values, tuned in step 5. Medium from day 0 dunning email 13.25% (Baremetrics via Orb); Low from +1 to 2% per extra email (Churnkey); High so that 60 to 70% of insufficient funds recover within a 3 to 5 day wait. high_near_payday starts at Medium and gains the payday adjustment"
+    status: assumption
+  scale_retry:
+    value: 0.4404
+    unit: multiplier on the retry rows (arms 1, 2) and the retry adjustments (wait, attempts, prior failures, payday, UPI)
+    source: "step 5: tuned so retries only recovers about 40% (Recurly via dunningcompare.com); the High retry level was a multi day total read as a daily chance (decision 30)"
+    status: calibrated
+    changes:
+      - "11 Nov 2026, decision 30: 1.0 to 0.4404 so retries only recovers 40.4% on fresh seeds (target 40%)"
+  scale_self:
+    value: 0.002
+    unit: multiplier on the no action and grace rows (self cure by cause)
+    source: "step 5: tuned so no action recovers about 15% (ProfitWell, Phase 0) (decision 30)"
+    status: calibrated
+    changes:
+      - "11 Nov 2026, decision 30: 1.0 to 0.0020; no action still recovers 17.5% (target 15% plus or minus 5) because the 1% daily floor and the 5% instant fixers already supply about that much self cure"
+  retained_periods_annual_divisor:
+    value: 12
+    source: "4.6 retained months count as 4.6 / 12 billing periods for annual payers (step 3 decision 23); deviation from a straight line measured"
+    status: assumption
+  adjustments:                   # additive per arm, linear in visible features (adjustments_rule)
+    value:
+      natural_baseline: 0.0              # all arms; 0.012 in decision 25, set to 0 in decision 30: the first calibration drove it to zero, and self cure now sits in the no action row (scale_self)
+      payday_arm2_at_payday: 0.12        # arm 2: High at payday (0.13 + 0.12), Medium 15 days out, lower after (Phase 1: High near payday)
+      payday_arm2_per_day: -0.008        # ... loses this per day until payday
+      upi_arm2_extra: 0.015              # UPI insufficient balance: payday matters more (Phase 1 feature 14)
+      wait_retry_per_day: 0.005          # arms 1, 2: per day since last attempt (3 to 5 day wait, secondary)
+      retry_per_attempt: -0.005          # arms 1, 2: each prior retry this cycle
+      retry_per_prior_failure: -0.015    # arms 1, 2: per failure in last 90 days
+      email_per_open_rate: 0.20          # arm 3: x (open rate - 0.2584)
+      email_per_recent_email: -0.01      # arm 3: diminishing return, +1 to 2% per extra email (Churnkey)
+      prompt_per_engagement: 0.10        # arm 4: x (engagement - 0.5)
+      prompt_per_open_rate: 0.10         # arm 4: x (open rate - 0.2584); Phase 1 feature 21 scales email AND prompt
+      age_per_day: -0.0025               # all arms: per day since first failure (90% of recoveries within 10 days, Recurly)
+      self_fix_per_history: 0.05         # arms 3, 5, 8: x (historical recovery rate - 0.5)
+      enach_gentle: 0.015                # arms 3, 5: e-NACH cures after follow up (Macquarie via BloombergQuint)
+      discount_entry: 0.025              # arm 6: entry plans
+      discount_per_cancellation: 0.015   # arm 6: per prior cancellation
+    source: "directions from Phase 1 section 8 and the feature table; every size is an assumption, tuned in step 5"
+    status: assumption
+    changes:
+      - "11 Nov 2026, decision 25: added natural_baseline 0.012 (sourced); halved every other slope; payday shape set to 0.12 at payday falling 0.008 a day so arm 2 is High at payday and Medium 15 days out, as Phase 1 describes because additive adjustments on small chances pushed 36% of decisions to the 1% floor"
+  table:   # arm: [insufficient_funds, expired_card, do_not_honor, processing_error, suspected_fraud, hard_other]
+    retry_immediately:            [low, none, low, high, none, none]
+    retry_on_schedule:            [high_near_payday, none, medium, medium, none, none]
+    email:                        [medium, medium, low, low, low, low]
+    payment_method_update_prompt: [low, high, medium, low, low, medium_to_high]
+    grace_period:                 [low, none, low, low, blocked, none]   # decision 24: same day recovery as no action; value comes from moving the cutoff (Phase 1 section 8)
+    small_discount:               [low_to_medium, none, low, none, blocked, none]
+    escalate_to_human:            [low, medium, medium, low, high, medium_to_high]
+    no_action:                    [low, none, low, low, none, none]
+  adjustments_rule: additive per arm only, never multiplied by a cause probability (keeps reward linear)
+
+# ---------------------------------------------------------------- calibration targets (decision 17)
+calibration:
+  band_pp: 5
+  targets:
+    email_sequence_cancellation: {value: 0.085, role: tune, source: "Phase 0: 5 to 12% of customers who receive dunning emails actively cancel (FlyCode, Kinde, secondary)", status: transferred}
+    no_action:         {value: 0.15, role: tune,  source: "ProfitWell estimate (secondary), Phase 0 section 1", status: transferred}
+    retries_only:      {value: 0.40, role: tune,  source: Recurly via dunningcompare.com (secondary), status: transferred}
+    full_stack_rules:  {value: 0.70, role: test,  source: "Recurly via dunningcompare.com; Churnkey", status: transferred}
+    industry_median:   {value: 0.476, role: between, source: Recurly via Orb, status: transferred}
+
+# ---------------------------------------------------------------- check thresholds (decision 18)
+checks:
+  dead_arm_min_share: 0.02
+  dominant_arm_max_share: 0.50
+  close_call_max_gap: 0.05       # in bills of expected reward
+  cap_rate_max: 0.05

@@ -1,0 +1,35 @@
+# AI Revenue Manager: simulator (Phase 2)
+
+Folder layout
+  config/simulator.yaml    every number the simulator uses, with source and status
+  sim/config.py            checks the config and prints the parameter to source table
+  sim/features.py          the 29 bandit features and the 5 helper features
+  sim/generator.py         step 2: builds one failed payment (customer, history, cause, Layer 2 view)
+  sim/reward.py            step 3: the reward core (true expected reward per arm)
+  sim/masks.py             masking rules shared with the policy engine
+  sim/checks.py            step 3 provisional checks
+  sim/engine.py            step 4: the day engine (plays a failed payment day by day)
+  tests/test_engine.py     step 4 checks and episode report
+  sim/policies.py          reference policies (no action, retries only, emails only, full stack rules, random, oracle)
+  sim/calibrate.py         step 5: calibration search and fresh seed report
+  sim/binding.py           step 6: the binding run of all checks on situations episodes reach
+  sim/datasets.py          step 7: builds the training pool, test set and logged history store
+  tests/test_datasets.py   step 7 checks
+  tests/test_generator.py  step 2 checks and calibration report
+  step0_friction_test.py   the friction scale test behind decision 20
+
+Setup (once, from the AI-Revenue-Manager folder, with the venv active)
+  pip install -r requirements.txt
+
+Run from inside the simulator folder:
+  python -m sim.config config/simulator.yaml            check the config
+  python -m sim.config config/simulator.yaml --table    parameter to source table
+  python -m pytest tests -q                             all checks (expect: 21 passed)
+  python -m tests.test_generator                        step 2 calibration report
+  python -m sim.checks                                  step 3 provisional checks
+  python -m tests.test_engine                           step 4 episode report
+  python -m sim.calibrate --report                      step 5 calibration report (about 1 minute)
+  python -m sim.calibrate                               rerun the calibration search (about 2 minutes)
+  python -m sim.binding                                 step 6 binding run (about 1 minute)
+  python -m sim.datasets                                step 7 build all datasets into data/generated (about 3 to 5 minutes)
+  python step0_friction_test.py                         friction test

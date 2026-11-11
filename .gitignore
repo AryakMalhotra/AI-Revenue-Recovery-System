@@ -1,0 +1,9 @@
+major_project/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.pytest_cache/
+# large generated simulator data
+simulator/data/generated/
+# Kaggle validation datasets (large; competition terms do not allow redistribution)
+simulator/data/phase0/
