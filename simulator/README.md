@@ -19,6 +19,8 @@ Folder layout
   tests/test_generator.py  step 2 checks and calibration report (incl. Layer 2 calibration error, T5)
   sim/population_check.py  Phase 3 Stage A: K1 to K6 against KKBox and Telco (needs data/phase0)
   sim/validation.py        Phase 3 Stage D: independent validation V1 to V9
+  sim/lookahead.py         Phase 3 Stage E: myopic, rollout and exact planners over the whole episode
+  tests/test_lookahead.py  Stage E checks (planner values match the engine; rollout never below myopic)
   step0_friction_test.py   the friction scale test behind decision 20
 
 Setup (once, from the AI-Revenue-Manager folder, with the venv active)
@@ -27,7 +29,7 @@ Setup (once, from the AI-Revenue-Manager folder, with the venv active)
 Run from inside the simulator folder:
   python -m sim.config config/simulator.yaml            check the config
   python -m sim.config config/simulator.yaml --table    parameter to source table
-  python -m pytest tests -q                             all checks (expect: 29 passed)
+  python -m pytest tests -q                             all checks (expect: 31 passed)
   python -m tests.test_generator                        step 2 calibration report
   python -m sim.checks                                  step 3 provisional checks
   python -m tests.test_engine                           step 4 episode report
@@ -38,3 +40,5 @@ Run from inside the simulator folder:
   python step0_friction_test.py                         friction test
   python -m sim.population_check                        Phase 3 K1 to K6 vs KKBox and Telco (needs data/phase0)
   python -m sim.validation                              Phase 3 V1 to V9 on the 30,000 test scenarios (about 6 to 10 minutes)
+  python -m sim.lookahead                               Phase 3 Stage E: T6 and the lookahead oracle (25 min on 2 cores; uses all cores)
+  python -m sim.lookahead --feasibility                 Stage E exact planning feasibility test (about 4 minutes)
