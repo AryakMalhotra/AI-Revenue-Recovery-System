@@ -1,0 +1,87 @@
+# Layer 2 classifier and World B settings (Phase 4, decision 60).
+# config/simulator.yaml is NOT edited, so its fingerprint b083c5c5c62d5256 stays unchanged.
+# Every block carries value, source and status like simulator.yaml.
+
+reason_codes:
+  specific:          # true cause -> Razorpay style specific reason code
+    value:
+      insufficient_funds: insufficient_funds
+      expired_card: card_expired
+      processing_error: gateway_technical_error
+      suspected_fraud: payment_risk_check_failed
+      hard_other: hard_decline
+    source: "Razorpay documented payment error reasons (names only)"
+    status: sourced
+  generic:           # method -> generic reason code
+    value:
+      card: do_not_honor
+      upi_autopay: payment_failed
+      enach: payment_failed
+    source: "Razorpay: no specific error code received from the gateway; card networks: Do Not Honor"
+    status: sourced
+  generic_rate:
+    value: 0.35
+    range: [0.15, 0.50]
+    source: "share of declines returned with a generic code; Do Not Honor often 30% to 45%, up to 60% in the US (Merchant Risk Council 2021; Stripe authorisation guide; chargebacks911)"
+    status: transferred
+  code_stream:
+    value: 21
+    source: "numpy default_rng([seed, 21]) draws the code, so no other draw in the scenario shifts"
+    status: assumption
+
+classifier:
+  l2:
+    value: 0.001
+    source: "penalty on the mean log loss, intercepts unpenalised; kept for World B by decision 61"
+    status: assumption
+  l2_display:
+    value: 0.00001
+    source: "decision 61: default for later uses that show probabilities to people; chosen post hoc after L2-2 failed (test ECE 0.0030)"
+    status: assumption
+  newton_steps:
+    value: 30
+    source: "maximum Newton steps; stops early when the gradient norm is below 1e-8"
+    status: assumption
+  temperature_range:
+    value: [0.25, 4.0]
+    source: "golden section search interval for temperature scaling"
+    status: assumption
+  distractors:
+    value: [amount_log, tenure_log, engagement_score, prior_failures_90d]
+    source: "visible features that carry no cause information given method and day"
+    status: assumption
+  day_buckets:
+    value: [7, 15]
+    source: "days 1 to 7, 8 to 15, 16 and later: the month end tilt buckets in sim/generator.py"
+    status: sourced
+
+seeds:
+  train:       {start: 10_000_000, count: 100_000}
+  calibration: {start: 10_100_000, count: 20_000}
+  test:        {start: 10_120_000, count: 50_000}
+
+checks:
+  L2_1_margin:
+    value: 0.01
+    source: "decision 60: test accuracy at least the exact posterior's accuracy minus this"
+    status: assumption
+  L2_2_max_ece:
+    value: 0.02
+    source: "decision 60: ECE after temperature scaling at most this"
+    status: assumption
+  L2_3_baseline:
+    value: 0.514
+    source: "Phase 4 measurement: best accuracy from method and day alone"
+    status: calibrated
+  L2_3_gain:
+    value: 0.10
+    source: "decision 60: the code must add at least this much accuracy"
+    status: assumption
+  W2_min_gap_closed:
+    value: 0.90
+    source: "decision 60: Layer 3 alone closed about 90% in Phase 4"
+    status: assumption
+  generic_rate_sweep:
+    value: [0.15, 0.35, 0.50]
+    source: "decision 60 report only sweep"
+    status: assumption
