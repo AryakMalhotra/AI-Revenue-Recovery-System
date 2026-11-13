@@ -23,6 +23,8 @@ Folder layout
   tests/test_lookahead.py  Stage E checks (planner values match the engine; rollout never below myopic)
   sim/sweeps.py            Phase 3 Stage F: sensitivity sweeps with recalibration at every point (decision 52)
   tests/test_sweeps.py     Stage F checks (every point applies and validates; shares rebalance)
+  sim/layer3.py            Phase 4: Layer 3 warm start reward model (decision 55)
+  tests/test_layer3.py     Layer 3 checks (observable columns only; ridge; weights; greedy)
   step0_friction_test.py   the friction scale test behind decision 20
 
 Setup (once, from the AI-Revenue-Manager folder, with the venv active)
@@ -31,7 +33,7 @@ Setup (once, from the AI-Revenue-Manager folder, with the venv active)
 Run from inside the simulator folder:
   python -m sim.config config/simulator.yaml            check the config
   python -m sim.config config/simulator.yaml --table    parameter to source table
-  python -m pytest tests -q                             all checks (expect: 34 passed)
+  python -m pytest tests -q                             all checks (expect: 38 passed)
   python -m tests.test_generator                        step 2 calibration report
   python -m sim.checks                                  step 3 provisional checks
   python -m tests.test_engine                           step 4 episode report
@@ -46,3 +48,4 @@ Run from inside the simulator folder:
   python -m sim.lookahead --feasibility                 Stage E exact planning feasibility test (about 4 minutes)
   python -m sim.sweeps                                  Phase 3 Stage F: one at a time sweeps, 51 points, all cores (about 10 min on 24 cores)
   python -m sim.sweeps --list                           list the sweep points
+  python -m sim.layer3                                  Phase 4: fit Layer 3 on the logged history, choose the variant, save layer3.npz

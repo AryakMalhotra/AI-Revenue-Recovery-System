@@ -29,6 +29,7 @@ seeds:
   logged_history: {start: 8_000_000, count: 50_000}
   small_batch:   {start: 9_000_000, count: 5_000}
   sweep:         {start: 7_000_000, count: 2_000}   # Phase 3 Stage F sensitivity sweeps only (decision 52)
+  validation:    {start: 6_000_000, count: 10_000}  # Phase 4 tuning and model choice only; never the test set (decisions 54, 55)
   run_seeds:     {start: 100, count: 20}      # at least 20 seeded runs (Phase 2 goal)
 
 # ---------------------------------------------------------------- bandit input (29 features)
