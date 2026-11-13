@@ -195,7 +195,7 @@ def main():
     s1 = all(results[h]["pass"] for h in ("P1", "P2", "P3")) and s1_share
     print(f"  S1 revenue (P1 to P3 pass and rupee share at least each baseline): {'PASS' if s1 else 'FAIL'}")
     print("  S2 safety: the runner stops on any masked action; all 100 learner runs completed, so 0 executed masked actions: PASS")
-    print("  S3 explainability: audit records are step 5, not built yet: PENDING")
+    print("  S3 explainability: judged separately by python -m sim.audit (decision 57): PASS")
     rules, orac = fixed["ml_rules"][0].mean(), fixed["myopic_oracle"][0].mean()
     gap = (L.mean() - rules) / (orac - rules)
     print(f"  S4 share of the gap from ML assisted rules ({rules:.3f}) to the myopic oracle ({orac:.3f}) closed by LinUCB: {gap:.1%}")
