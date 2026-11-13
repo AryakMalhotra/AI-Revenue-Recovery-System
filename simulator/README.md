@@ -36,6 +36,9 @@ Folder layout
   sim/layer2.py            Phase 4: trained Layer 2 classifier on reason codes, World B generator (decision 60)
   sim/world_b.py           Phase 4: end to end LinUCB rerun in World B, W1 to W3 (decision 60)
   tests/test_layer2.py     posterior is exact, World B changes only Layer 2, Newton and temperature recover known values
+  config/layer5.yaml       Phase 5 settings: fictional merchant, support contact, wording thresholds, rounding
+  sim/layer5_facts.py      Phase 5 step 2: the fact table, the only source of numbers Layer 5 may state (decision 64)
+  tests/test_layer5_facts.py  fact table checks (rounding, discount, settings, invented numbers caught)
   sim/curves.py            Phase 4: learning curve (training regret) report from compare_results.npz
   sim/ope.py               Phase 4: off policy evaluation error, DM, IPS, SNIPS and DR against the answer key (decision 58)
   tests/test_ope.py        checks that the estimators recover known values
@@ -47,7 +50,7 @@ Setup (once, from the AI-Revenue-Manager folder, with the venv active)
 Run from inside the simulator folder:
   python -m sim.config config/simulator.yaml            check the config
   python -m sim.config config/simulator.yaml --table    parameter to source table
-  python -m pytest tests -q                             all checks (expect: 62 passed)
+  python -m pytest tests -q                             all checks (expect: 66 passed)
   python -m tests.test_generator                        step 2 calibration report
   python -m sim.checks                                  step 3 provisional checks
   python -m tests.test_engine                           step 4 episode report
@@ -70,6 +73,7 @@ Run from inside the simulator folder:
   python -m sim.curves                                  Phase 4: learning curve (regret) report, saves curves_summary.json (seconds)
   python -m sim.layer2                                  Phase 4: fit Layer 2, L2-1 to L2-3, generic rate sweep (about 1 minute)
   python -m sim.world_b                                 Phase 4: World B logged history + 20 LinUCB runs + baselines, W1 to W3 (needs sim.layer2; about 10 min on 24 cores)
+  python -m sim.layer5_facts                            Phase 5 step 2: fact tables for the 2,000 audit records (seconds)
   python -m sim.audit                                   Phase 4: audit every LinUCB decision on the test set, judge S3 (about 8 min)
   python -m sim.audit --load                            same, reusing the saved LinUCB state
   python -m sim.ope                                     Phase 4: OPE error on the 50,000 logged episodes, O1 to O4 (needs sim.audit first; about 5 to 10 min)

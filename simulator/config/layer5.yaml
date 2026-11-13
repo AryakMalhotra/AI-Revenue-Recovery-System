@@ -1,0 +1,52 @@
+# Layer 5 settings (Phase 5, decisions 62 to 69). Layer 5 reads audit records and writes words only.
+# Every block carries value, source and status like simulator.yaml.
+
+merchant:
+  name:
+    value: StreamBox
+    source: "fictional merchant for the demo; not a real company"
+    status: assumption
+  support_email:
+    value: support@streambox.example
+    source: "fictional; the .example domain is reserved and cannot reach anyone"
+    status: assumption
+  grievance_officer:
+    value: Grievance Officer, StreamBox
+    source: "decision 68: every customer message ends with a support and grievance contact"
+    status: assumption
+
+wording:
+  name_cause_min_probability:
+    value: 0.9
+    source: "decision 65: a customer message names the cause only when Layer 2 is at least this sure and the customer can act on it"
+    status: assumption
+  nameable_causes:
+    value: [expired_card, insufficient_funds]
+    source: "decision 65: causes the customer can act on; suspected fraud is never named"
+    status: assumption
+  urgent_cutoff_days:
+    value: 3
+    source: "action map: email mentions days left only when access is cut within this many days"
+    status: assumption
+
+rounding:
+  rupees:
+    value: 0
+    source: "decision 69: amounts in whole rupees, halves rounded up"
+    status: assumption
+  probability:
+    value: 2
+    source: "T2: probabilities shown with 2 decimals"
+    status: assumption
+  contribution:
+    value: 3
+    source: "T2: feature contributions and score gaps shown with 3 decimals"
+    status: assumption
+
+methods:
+  value:
+    upi_autopay: UPI AutoPay
+    card: card
+    enach: e-NACH bank mandate
+  source: "display names for the three payment methods"
+  status: assumption
