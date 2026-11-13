@@ -32,6 +32,8 @@ Folder layout
   tests/test_stats.py      checks on the t, normal and Wilcoxon tails and Holm
   sim/audit.py             Phase 4: audit record per decision and criterion S3 (decision 57)
   tests/test_audit.py      checks that records add up, are read only and change no decision
+  sim/ope.py               Phase 4: off policy evaluation error, DM, IPS, SNIPS and DR against the answer key (decision 58)
+  tests/test_ope.py        checks that the estimators recover known values
   step0_friction_test.py   the friction scale test behind decision 20
 
 Setup (once, from the AI-Revenue-Manager folder, with the venv active)
@@ -40,7 +42,7 @@ Setup (once, from the AI-Revenue-Manager folder, with the venv active)
 Run from inside the simulator folder:
   python -m sim.config config/simulator.yaml            check the config
   python -m sim.config config/simulator.yaml --table    parameter to source table
-  python -m pytest tests -q                             all checks (expect: 52 passed)
+  python -m pytest tests -q                             all checks (expect: 55 passed)
   python -m tests.test_generator                        step 2 calibration report
   python -m sim.checks                                  step 3 provisional checks
   python -m tests.test_engine                           step 4 episode report
@@ -62,3 +64,4 @@ Run from inside the simulator folder:
   python -m sim.stats                                   Phase 4: hypothesis tests P1 to P3, D1 to D4, success criteria, fairness slices
   python -m sim.audit                                   Phase 4: audit every LinUCB decision on the test set, judge S3 (about 8 min)
   python -m sim.audit --load                            same, reusing the saved LinUCB state
+  python -m sim.ope                                     Phase 4: OPE error on the 50,000 logged episodes, O1 to O4 (needs sim.audit first; about 5 to 10 min)
