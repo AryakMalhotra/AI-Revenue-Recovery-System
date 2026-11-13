@@ -1,0 +1,139 @@
+# Layer 5 phrase bank (Phase 5, decision 66): the only sentences Layer 5 may use.
+# Each entry: id, action (an arm name, or any), part, tone (gentle, firm, urgent or any),
+# cause (any, neutral, or a nameable cause), keywords (words retrieval matches against), text.
+# Placeholders in braces are filled from the fact table only (decision 64). No digits appear in any
+# text here: every number in an output comes from the fact table, so check T2 can trace it.
+# approved: who approved the wording; all entries are drafts approved by the project team (assumption).
+
+customer:
+  # ---------------------------------------------------------------- subjects
+  - {id: subj_retry_1, action: retry_on_schedule, part: subject, tone: any, cause: any, keywords: [retry, schedule],
+     text: "We'll try your {merchant} payment again tomorrow"}
+  - {id: subj_email_gentle_1, action: email, part: subject, tone: gentle, cause: any, keywords: [reminder],
+     text: "Your {merchant} payment didn't go through"}
+  - {id: subj_email_gentle_2, action: email, part: subject, tone: gentle, cause: any, keywords: [reminder, payment],
+     text: "A quick note about your {merchant} payment"}
+  - {id: subj_email_firm_1, action: email, part: subject, tone: firm, cause: any, keywords: [reminder],
+     text: "Reminder: your {merchant} payment is still pending"}
+  - {id: subj_email_urgent_1, action: email, part: subject, tone: urgent, cause: any, keywords: [cutoff, access],
+     text: "Your {merchant} access ends in {days_left} days"}
+  - {id: subj_update_1, action: payment_method_update_prompt, part: subject, tone: any, cause: any, keywords: [update, method],
+     text: "Update your payment method for {merchant}"}
+  - {id: subj_grace_1, action: grace_period, part: subject, tone: any, cause: any, keywords: [grace, access],
+     text: "We've extended your {merchant} access"}
+  - {id: subj_discount_1, action: small_discount, part: subject, tone: any, cause: any, keywords: [discount, offer],
+     text: "Pay {discounted_amount} instead of {amount} this month"}
+
+  # ---------------------------------------------------------------- openings (what happened)
+  - {id: open_1, action: any, part: opening, tone: gentle, cause: any, keywords: [payment],
+     text: "Your payment of {amount} to {merchant} using your {method_name} did not go through."}
+  - {id: open_2, action: any, part: opening, tone: gentle, cause: any, keywords: [payment, renewal],
+     text: "We weren't able to collect your {merchant} renewal of {amount} from your {method_name}."}
+  - {id: open_firm_1, action: any, part: opening, tone: firm, cause: any, keywords: [payment, pending],
+     text: "Your {merchant} payment of {amount} from your {method_name} is still pending."}
+  - {id: open_urgent_1, action: any, part: opening, tone: urgent, cause: any, keywords: [payment, cutoff],
+     text: "Your {merchant} payment of {amount} is still pending, and your access ends in {days_left} days."}
+
+  # ---------------------------------------------------------------- cause sentences (decision 65)
+  - {id: cause_neutral_1, action: any, part: cause, tone: any, cause: neutral, keywords: [],
+     text: "This can happen for many reasons, and it is often quick to fix."}
+  - {id: cause_expired_1, action: any, part: cause, tone: any, cause: expired_card, keywords: [expired, card],
+     text: "The card on your account appears to have expired."}
+  - {id: cause_funds_1, action: any, part: cause, tone: any, cause: insufficient_funds, keywords: [funds, balance],
+     text: "Your bank told us there wasn't enough balance at the time."}
+
+  # ---------------------------------------------------------------- what we are doing (one per action)
+  - {id: body_retry_1, action: retry_on_schedule, part: body, tone: any, cause: any, keywords: [retry, schedule, payday],
+     text: "We'll try the payment again tomorrow using your {method_name}, and you don't need to do anything. Your bank will also send you its own notice before any debit; this email is a courtesy reminder from {merchant}, not that notice."}
+  - {id: body_email_1, action: email, part: body, tone: gentle, cause: any, keywords: [pay, account],
+     text: "You can pay or change your payment method any time from your {merchant} account."}
+  - {id: body_email_2, action: email, part: body, tone: gentle, cause: any, keywords: [pay, method, update],
+     text: "When you have a moment, you can complete the payment or switch to another payment method in your {merchant} account."}
+  - {id: body_email_firm_1, action: email, part: body, tone: firm, cause: any, keywords: [pay, account],
+     text: "Please complete the payment or update your payment method in your {merchant} account so your subscription continues."}
+  - {id: body_email_urgent_1, action: email, part: body, tone: urgent, cause: any, keywords: [cutoff, access, pay],
+     text: "To keep your access, please complete the payment or update your payment method in your {merchant} account within {days_left} days."}
+  - {id: body_update_1, action: payment_method_update_prompt, part: body, tone: any, cause: any, keywords: [update, method, card, expired],
+     text: "Please update your payment method using the secure link in your {merchant} account: {update_link}. We will never ask you to share card numbers, OTPs or PINs by email."}
+  - {id: body_grace_1, action: grace_period, part: body, tone: any, cause: any, keywords: [grace, access, time],
+     text: "We've extended your access by {grace_days} days so you have time to sort this out. The amount due is still {amount}."}
+  - {id: body_discount_1, action: small_discount, part: body, tone: any, cause: any, keywords: [discount, offer, loyalty],
+     text: "As a thank you for staying with us, you can pay {discounted_amount} instead of {amount} this time, a saving of {saving} ({discount_pct}% off), from your {merchant} account."}
+
+  # ---------------------------------------------------------------- close and footer (decision 68)
+  - {id: close_1, action: any, part: close, tone: any, cause: any, keywords: [],
+     text: "Thank you for being with {merchant}."}
+  - {id: close_2, action: any, part: close, tone: any, cause: any, keywords: [],
+     text: "Thanks for staying with {merchant}."}
+  - {id: footer_1, action: any, part: footer, tone: any, cause: any, keywords: [],
+     text: "Questions or a complaint? Write to {support_email} ({grievance}). {merchant} will never ask for your card number, OTP or PIN."}
+
+agent_note:
+  - {id: agent_1, action: escalate_to_human, part: note, tone: any, cause: any, keywords: [],
+     text: "Escalation for {merchant} support. Failed payment of {amount} via {method_name}. Attempts so far: {attempts}. Dunning emails in the last {window_days} days: {emails_7d}. Access ends in {days_left} days. Cause classifier's best guess: {cause_plain} (probability {cause_confidence}); full view: {cause_list}. Actions not allowed today: {masked_list}. Please contact the customer and help them pay or update their method. Do not ask for card numbers, OTPs or PINs."}
+
+merchant:
+  - {id: merch_head_1, action: any, part: head, tone: any, cause: any, keywords: [],
+     text: "Chosen action: {chosen_plain} (predicted reward {predicted_reward} bills)."}
+  - {id: merch_runner_1, action: any, part: runner, tone: any, cause: any, keywords: [],
+     text: "It beat the next best action, {runner_plain}, by {score_gap} in score."}
+  - {id: merch_reasons_1, action: any, part: reasons, tone: any, cause: any, keywords: [],
+     text: "Main reasons, largest effect on the chosen action's predicted reward first:"}
+  - {id: merch_diff_1, action: any, part: difference, tone: any, cause: any, keywords: [],
+     text: "What separated it from {runner_plain}:"}
+  - {id: merch_masked_1, action: any, part: masked, tone: any, cause: any, keywords: [],
+     text: "Not allowed today by the policy rules: {masked_list}."}
+  - {id: merch_masked_none_1, action: any, part: masked_none, tone: any, cause: any, keywords: [],
+     text: "No action was blocked by the policy rules today."}
+  - {id: merch_cause_1, action: any, part: cause, tone: any, cause: any, keywords: [],
+     text: "Cause classifier's view: {cause_list}."}
+
+# Plain names for the eight actions and the six causes (merchant and agent text).
+actions:
+  retry_immediately: retry immediately
+  retry_on_schedule: retry on schedule
+  email: send a reminder email
+  payment_method_update_prompt: ask the customer to update their payment method
+  grace_period: give a grace period
+  small_discount: offer a small discount
+  escalate_to_human: escalate to a human agent
+  no_action: take no action today
+causes:
+  insufficient_funds: insufficient funds
+  expired_card: expired card
+  do_not_honor: do not honor (generic bank decline)
+  processing_error: processing error
+  suspected_fraud: suspected fraud
+  hard_other: other hard decline
+
+# Glossary: a plain phrase for each of the 29 features (merchant explanation). No digits allowed.
+glossary:
+  p_insufficient_funds: chance the cause is insufficient funds
+  p_expired_card: chance the card has expired
+  p_do_not_honor: chance of a generic bank decline
+  p_processing_error: chance of a processing error
+  p_suspected_fraud: chance of a fraud flag
+  p_hard_other: chance of another hard decline
+  attempt_number: debit attempts so far
+  emails_sent_7d: reminder emails sent this week
+  days_since_last_attempt: days since the last debit attempt
+  days_since_first_failure: days since the payment first failed
+  days_to_next_payday: days to the customer's likely payday
+  days_to_access_cutoff: days left before access is cut
+  amount_log: size of the bill
+  pm_upi_autopay: paying by UPI AutoPay
+  pm_enach: paying by e-NACH bank mandate
+  tenure_log: how long the customer has subscribed
+  expected_remaining_months: how long the customer is expected to stay
+  billing_annual: on an annual plan
+  is_entry_plan: on the entry plan
+  engagement_score: how much the customer uses the service
+  past_email_open_rate: how often the customer opens our emails
+  prior_failures_90d: payment failures in the last three months
+  historical_recovery_rate: how often past failed payments were recovered
+  prior_cancellation_count: past cancellations
+  extra_emails_x_months: reminder emails weighed by expected stay
+  extra_retries_x_months: debit attempts weighed by expected stay
+  p_soft_x_months: chance of a temporary decline weighed by expected stay
+  one_over_bill: how small the bill is
+  last_day_x_months: last day before cutoff weighed by expected stay

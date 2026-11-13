@@ -10,6 +10,10 @@ merchant:
     value: support@streambox.example
     source: "fictional; the .example domain is reserved and cannot reach anyone"
     status: assumption
+  update_link:
+    value: https://streambox.example/account/billing
+    source: "fictional; the .example domain is reserved and cannot reach anyone"
+    status: assumption
   grievance_officer:
     value: Grievance Officer, StreamBox
     source: "decision 68: every customer message ends with a support and grievance contact"

@@ -26,6 +26,7 @@ from .features import CAUSES
 L5_CFG = os.path.join("config", "layer5.yaml")
 RECORDS = os.path.join("data", "generated", "audit_sample.jsonl")
 PRE_DEBIT_NOTICE_HOURS = 24          # RBI e-mandate framework: issuer notice at least 24 hours before a debit (sourced)
+EMAIL_WINDOW_DAYS = 7               # the window of the emails_sent_7d feature (Phase 1 feature list)
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 
 
@@ -52,6 +53,22 @@ def rupees(x):
 def fixed(x, places):
     """A number shown with a fixed count of decimals (halves up), minus sign kept: '-0.123'."""
     return str(round_half_up(x, places))
+
+
+BINARY = {"pm_upi_autopay", "pm_enach", "billing_annual", "is_entry_plan"}
+NO_VALUE = {"amount_log", "one_over_bill"}       # transforms of the bill; the bill itself is stated instead
+
+
+def value_text(feature, x, places):
+    """How a feature value is shown to a merchant: yes or no for flags, whole numbers as integers,
+    nothing for transforms of the bill, otherwise a fixed number of decimals."""
+    if feature in NO_VALUE:
+        return ""
+    if feature in BINARY:
+        return "yes" if x > 0.5 else "no"
+    if abs(x - round(x)) < 1e-9:
+        return str(int(round(x)))
+    return fixed(x, places)
 
 
 def method_of(cv):
@@ -87,7 +104,7 @@ def facts(rec, cfg, l5):
         "cause_confidence": fixed(rec["cause_confidence"], pp),
         "cause_probabilities": {c: fixed(rec["cause_probabilities"][c], pp) for c in CAUSES},
         "predicted_reward": fixed(rec["predicted_reward"], cp),
-        "top_features": [{"feature": t["feature"], "value": fixed(t["value"], pp),
+        "top_features": [{"feature": t["feature"], "value": value_text(t["feature"], t["value"], pp),
                           "contribution": fixed(t["contribution"], cp)} for t in rec["top_feature_contributions"]],
         "masked": [{"name": m_["name"], "reason": m_["reason"]} for m_ in rec["masked_arms"]],
         "runner_up": None,
@@ -100,6 +117,8 @@ def facts(rec, cfg, l5):
         "discounted_amount": rupees(discounted),
         "saving": rupees(int(round_half_up(bill)) - discounted),
         "notice_hours": str(PRE_DEBIT_NOTICE_HOURS),
+        "window_days": str(EMAIL_WINDOW_DAYS),
+        "update_link": l5["merchant"]["update_link"]["value"],
     }
     w = rec["why_not_runner_up"]
     if w is not None:
