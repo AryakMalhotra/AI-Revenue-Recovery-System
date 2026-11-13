@@ -44,7 +44,7 @@ customer:
 
   # ---------------------------------------------------------------- what we are doing (one per action)
   - {id: body_retry_1, action: retry_on_schedule, part: body, tone: any, cause: any, keywords: [retry, schedule, payday],
-     text: "We'll try the payment again tomorrow using your {method_name}, and you don't need to do anything. Your bank will also send you its own notice before any debit; this email is a courtesy reminder from {merchant}, not that notice."}
+     text: "We'll try the payment again tomorrow using your {method_name}, and you don't need to do anything. Your bank will also send you its own notice before any debit; this email is a courtesy reminder from {merchant}, not that notice. If you would rather pay another way, you can change your payment method in your {merchant} account."}
   - {id: body_email_1, action: email, part: body, tone: gentle, cause: any, keywords: [pay, account],
      text: "You can pay or change your payment method any time from your {merchant} account."}
   - {id: body_email_2, action: email, part: body, tone: gentle, cause: any, keywords: [pay, method, update],
@@ -54,7 +54,7 @@ customer:
   - {id: body_email_urgent_1, action: email, part: body, tone: urgent, cause: any, keywords: [cutoff, access, pay],
      text: "To keep your access, please complete the payment or update your payment method in your {merchant} account within {days_left} days."}
   - {id: body_update_1, action: payment_method_update_prompt, part: body, tone: any, cause: any, keywords: [update, method, card, expired],
-     text: "Please update your payment method using the secure link in your {merchant} account: {update_link}. We will never ask you to share card numbers, OTPs or PINs by email."}
+     text: "Please update your payment method using the secure link in your {merchant} account: {update_link}. We will never ask for card numbers, OTPs or PINs by email."}
   - {id: body_grace_1, action: grace_period, part: body, tone: any, cause: any, keywords: [grace, access, time],
      text: "We've extended your access by {grace_days} days so you have time to sort this out. The amount due is still {amount}."}
   - {id: body_discount_1, action: small_discount, part: body, tone: any, cause: any, keywords: [discount, offer, loyalty],

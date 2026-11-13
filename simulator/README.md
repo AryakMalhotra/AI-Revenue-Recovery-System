@@ -42,6 +42,7 @@ Folder layout
   config/layer5_phrases.yaml  Phase 5 phrase bank: approved sentences, action and cause names, 29 feature glossary
   sim/layer5.py            Phase 5 steps 3 to 6: the Layer 5 writer (customer email, agent note, merchant explanation)
   tests/test_layer5.py     writer checks (no digits in the bank, right outputs per action, reproducible, read only)
+  sim/layer5_checks.py     Phase 5 step 7: checks T1 to T8 on all 2,000 records, report only numbers, 50 record review sheet
   sim/curves.py            Phase 4: learning curve (training regret) report from compare_results.npz
   sim/ope.py               Phase 4: off policy evaluation error, DM, IPS, SNIPS and DR against the answer key (decision 58)
   tests/test_ope.py        checks that the estimators recover known values
@@ -53,7 +54,7 @@ Setup (once, from the AI-Revenue-Manager folder, with the venv active)
 Run from inside the simulator folder:
   python -m sim.config config/simulator.yaml            check the config
   python -m sim.config config/simulator.yaml --table    parameter to source table
-  python -m pytest tests -q                             all checks (expect: 73 passed)
+  python -m pytest tests -q                             all checks (expect: 74 passed)
   python -m tests.test_generator                        step 2 calibration report
   python -m sim.checks                                  step 3 provisional checks
   python -m tests.test_engine                           step 4 episode report
@@ -78,6 +79,7 @@ Run from inside the simulator folder:
   python -m sim.world_b                                 Phase 4: World B logged history + 20 LinUCB runs + baselines, W1 to W3 (needs sim.layer2; about 10 min on 24 cores)
   python -m sim.layer5_facts                            Phase 5 step 2: fact tables for the 2,000 audit records (seconds)
   python -m sim.layer5                                  Phase 5: write all Layer 5 outputs to data/generated/layer5_messages.jsonl (seconds)
+  python -m sim.layer5_checks                           Phase 5: T1 to T8, report, review sheet (under a minute)
   python -m sim.audit                                   Phase 4: audit every LinUCB decision on the test set, judge S3 (about 8 min)
   python -m sim.audit --load                            same, reusing the saved LinUCB state
   python -m sim.ope                                     Phase 4: OPE error on the 50,000 logged episodes, O1 to O4 (needs sim.audit first; about 5 to 10 min)

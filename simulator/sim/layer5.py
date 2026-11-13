@@ -35,6 +35,7 @@ CUSTOMER_ACTIONS = {"retry_on_schedule", "email", "payment_method_update_prompt"
 AGENT_ACTIONS = {"escalate_to_human"}
 K1, B = 1.2, 0.75              # standard BM25 constants (Robertson and Zaragoza 2009), assumption
 TOP_REASONS = 3
+ACTION_PARTS = ("subject", "body")   # parts every customer action must have its own phrase for (T8)
 
 
 def load_phrases(path=PHRASES):
@@ -54,6 +55,7 @@ class PhraseBank:
         self.n = len(docs)
         self.avgdl = sum(len(d) for d in docs) / self.n
         self.df = Counter(w for d in docs for w in set(d))
+        self.fallbacks = []          # slots that had to use a generic phrase (check T8)
 
     def bm25(self, keywords, query):
         tf = Counter(keywords)
@@ -71,7 +73,11 @@ class PhraseBank:
                  and e["tone"] in (tone, "any") and e["cause"] in (cause, "any")]
         if not cands:
             raise LookupError(f"no phrase for {group}/{action}/{part}/{tone}/{cause}")
-        specific = [e for e in cands if e["action"] == action] or cands        # an action's own phrase first
+        specific = [e for e in cands if e["action"] == action]                 # an action's own phrase first
+        if not specific:
+            if group == "customer" and part in ACTION_PARTS:
+                self.fallbacks.append((decision_id, part))
+            specific = cands
         toned = [e for e in specific if e["tone"] == tone] or specific
         scored = [(self.bm25(e["keywords"], query), e["id"]) for e in toned]
         best = max(s for s, _ in scored)

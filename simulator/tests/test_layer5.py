@@ -85,3 +85,29 @@ def test_every_number_traces_to_the_facts(env):
             if o[part]:
                 text = o[part].get("subject", "") + " " + o[part].get("body", o[part].get("text", ""))
                 assert F.untraced(text, f) == [], (name, part)
+
+
+def test_checks_catch_planted_faults(env):
+    """The step 7 checks must fail on outputs with a planted fault (each check can see a failure)."""
+    from sim import layer5_checks as C
+    cfg, l5, pb = env
+    r = with_arm(record(cutoff=10), "small_discount", 6)
+    o, f = W.render(r, cfg, l5, pb), F.facts(r, cfg, l5)
+    assert C.t1(o, pb) is None and C.t2(o, f) is None and C.t3(o, f, l5) is None
+    assert C.t6(o, f) is None and C.t7(o, r, f, pb) is None
+    bad = copy.deepcopy(o)
+    bad["customer"]["body"] += " Pay within 5 days or we take legal action. Share your OTP to confirm."
+    assert C.t2(bad, f) and C.t3(bad, f, l5)
+    bad["customer"]["body"] = bad["customer"]["body"].replace(f["saving"], "")
+    assert C.t6(bad, f)
+    bad = copy.deepcopy(o)
+    bad["customer"]["body"] += " This is your last chance."
+    assert C.t3(bad, f, l5)                                   # 10 days left: false urgency
+    bad = copy.deepcopy(o)
+    lines = o["merchant"]["text"].split("\n")
+    swapped = "\n".join(lines[:3] + [lines[4], lines[3]] + lines[5:])
+    bad["merchant"]["text"] = swapped
+    assert C.t7(bad, r, f, pb)                                # reasons out of order
+    bad = copy.deepcopy(o)
+    bad["agent_note"] = {"template_ids": ["agent_1"], "text": "x"}
+    assert C.t1(bad, pb)

@@ -54,3 +54,38 @@ methods:
     enach: e-NACH bank mandate
   source: "display names for the three payment methods"
   status: assumption
+
+banned:   # check T3 (decision 65, Phase 5 doc): matched case insensitively as regular expressions
+  everywhere:
+    value:
+      - "legal action"
+      - "\\blawyer"
+      - "\\bpolice\\b"
+      - "\\bcourt\\b"
+      - "blacklist"
+      - "credit score"
+      - "\\bpenalt"
+      - "guarantee"
+      - "\\bshame"
+      - "irresponsible"
+      - "you failed"
+      - "final notice"
+      - "(share|send|tell|give|provide|reply with|enter|confirm)\\b[^.]{0,40}\\b(otp|pin|cvv|password|card number)"
+    source: "threats, guilt, false guarantees and requests for secrets; RBI and DPDP spirit, assumption"
+    status: assumption
+  customer_only:
+    value:
+      - "\\bfraud"
+      - "\\bbandit"
+      - "\\barms?\\b"
+      - "\\bscore"
+      - "\\breward"
+      - "hidden type"
+      - "linucb"
+      - "classifier"
+    source: "decision 65: no fraud talk and no internal words in customer text"
+    status: assumption
+  last_chance:
+    value: "last chance"
+    source: "allowed only when days_to_access_cutoff is 1 (false urgency otherwise)"
+    status: assumption
