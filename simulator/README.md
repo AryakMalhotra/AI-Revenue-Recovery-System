@@ -28,6 +28,8 @@ Folder layout
   sim/learners.py          Phase 4: LinUCB, collapsed LinUCB, epsilon-greedy, Thompson Sampling, greedy (decision 56)
   sim/methods.py           Phase 4: training, fair tuning and the 20 run comparison (decision 54)
   tests/test_learners.py   learner checks (exact inverse, collapsed features, reproducible, frozen, Thompson draw)
+  sim/stats.py             Phase 4: hypothesis tests and success criteria (decision 54)
+  tests/test_stats.py      checks on the t, normal and Wilcoxon tails and Holm
   step0_friction_test.py   the friction scale test behind decision 20
 
 Setup (once, from the AI-Revenue-Manager folder, with the venv active)
@@ -36,7 +38,7 @@ Setup (once, from the AI-Revenue-Manager folder, with the venv active)
 Run from inside the simulator folder:
   python -m sim.config config/simulator.yaml            check the config
   python -m sim.config config/simulator.yaml --table    parameter to source table
-  python -m pytest tests -q                             all checks (expect: 43 passed)
+  python -m pytest tests -q                             all checks (expect: 47 passed)
   python -m tests.test_generator                        step 2 calibration report
   python -m sim.checks                                  step 3 provisional checks
   python -m tests.test_engine                           step 4 episode report
@@ -55,3 +57,4 @@ Run from inside the simulator folder:
   python -m sim.methods tune                            Phase 4: fair tuning, 13 jobs (about 8 min on 24 cores)
   python -m sim.methods compare                         Phase 4: 20 runs x 5 learners + fixed policies on the test set
   python -m sim.methods tune --train=2000               quick cross machine check (not a verdict)
+  python -m sim.stats                                   Phase 4: hypothesis tests P1 to P3, D1 to D4, success criteria, fairness slices
