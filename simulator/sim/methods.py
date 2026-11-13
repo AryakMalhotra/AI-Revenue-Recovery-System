@@ -138,14 +138,32 @@ def _fixed_job(name):
     return {"kind": name, "reward": tot.astype(np.float32), "recovered": rec, "bill": bill}
 
 
+def _label(job):
+    if isinstance(job, str):
+        return job
+    return " ".join(str(v) for v in job[:3] if v is not None)
+
+
 def pool(fn, jobs):
+    """Run jobs on every core; print a line as each finishes; return results in job order."""
     workers = min(os.cpu_count() or 1, len(jobs))
+    t0 = time.time()
     if workers <= 1:
         _init()
-        return [fn(j) for j in jobs]
-    from concurrent.futures import ProcessPoolExecutor
+        out = []
+        for i, j in enumerate(jobs, 1):
+            out.append(fn(j))
+            print(f"    [{i}/{len(jobs)}] {_label(j)} done, {time.time() - t0:.0f} s elapsed", flush=True)
+        return out
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    out = [None] * len(jobs)
     with ProcessPoolExecutor(max_workers=workers, initializer=_init) as ex:
-        return list(ex.map(fn, jobs))
+        futs = {ex.submit(fn, j): i for i, j in enumerate(jobs)}
+        for k, f in enumerate(as_completed(futs), 1):
+            i = futs[f]
+            out[i] = f.result()
+            print(f"    [{k}/{len(jobs)}] {_label(jobs[i])} done, {time.time() - t0:.0f} s elapsed", flush=True)
+    return out
 
 
 # ------------------------------------------------------------ commands
@@ -183,6 +201,7 @@ def compare(n_train=None):
     fixed = ["no_action", "fixed_retry", "ml_rules", "layer3_frozen", "uniform_random", "myopic_oracle"]
     print(f"Comparison (decision 54): {len(jobs)} learner runs + {len(fixed)} fixed policies on the test set; "
           f"settings {chosen}", flush=True)
+    print("  fixed policies first (a few minutes), then the learner runs (each about 8 minutes, run side by side)", flush=True)
     t0 = time.time()
     fixed_res = pool(_fixed_job, fixed)
     runs = pool(_compare_job, jobs)
@@ -194,7 +213,7 @@ def compare(n_train=None):
     for k in LEARNERS:
         rs = [r for r in runs if r["kind"] == k]
         means = np.array([r["reward"].mean() for r in rs])
-        print(f"  {k:15s} mean reward over 20 runs {means.mean():.3f} (run to run sd {means.std(ddof=1):.4f}), "
+        print(f"  {k:15s} mean reward over {len(rs)} runs {means.mean():.3f} (run to run sd {means.std(ddof=1):.4f}), "
               f"recovered {np.mean([r['recovered'].mean() for r in rs]):.3f}")
         for r in rs:
             save[f"{k}__{r['run_seed']}__reward"] = r["reward"]
