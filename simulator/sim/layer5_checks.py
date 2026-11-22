@@ -98,13 +98,19 @@ def t7(o, rec, f, pb):
     acts, gl = pb.bank["actions"], pb.bank["glossary"]
     t = o["merchant"]["text"]
     lines = t.split("\n")
-    if acts[f["chosen_name"]] not in lines[0]:
-        return "chosen action not named first"
-    if f["runner_up"] and (acts[f["runner_up"]["name"]] not in lines[1] or f["runner_up"]["score_gap"] not in lines[1]):
-        return "runner up or score gap missing"
-    reasons = [ln for ln in lines if ln.startswith("- ")]
+    head = next((ln for ln in lines if ln.startswith("Chosen action:")), "")
+    if acts[f["chosen_name"]] not in head or acts[f["chosen_name"]] not in lines[0]:
+        return "chosen action not named in the summary and the head line"
+    if f["runner_up"]:
+        runner = next((ln for ln in lines if ln.startswith("It beat")), "")
+        if acts[f["runner_up"]["name"]] not in runner or f["runner_up"]["score_gap"] not in runner:
+            return "runner up or score gap missing"
+    start = next((i for i, ln in enumerate(lines) if ln.startswith("Main reasons")), None)
+    if start is None:
+        return "main reasons missing"
+    reasons = lines[start + 1:start + 1 + 3]
     for i, tf in enumerate(f["top_features"][:3]):
-        ln = reasons[i]
+        ln = reasons[i] if i < len(reasons) else ""
         verb = "lowers" if tf["contribution"].startswith("-") else "raises"
         if not ln.startswith(f"- {gl[tf['feature']]}") or f"{verb} it by {tf['contribution'].lstrip('-')}" not in ln:
             return f"reason {i + 1} out of order or wrong sign"
@@ -220,12 +226,18 @@ def main():
 
     # report only
     em = [o["customer"] for o in outs if o["customer"]]
+    cfg_merchant = l5["merchant"]["name"]["value"]
     long_subj = sum(len(c["subject"]) > SUBJECT_MAX for c in em)
     words = [len(c["body"].split()) for c in em]
     by_tpl = {}
     for c in em:
         by_tpl.setdefault(c["template_ids"][3], []).append(flesch(c["body"]))
+    mentions = [(c["subject"] + "\n" + c["body"]).count(cfg_merchant) for c in em]
+    low = sum(o["merchant"]["template_ids"][0] == "merch_summary_low_1" for o in outs)
     print("\nReport only")
+    print(f"  merchant name mentions per email: max {max(mentions)}, mean {sum(mentions) / len(mentions):.2f}; "
+          f"merchant explanations that lead with the runner up difference (predicted reward under "
+          f"{l5['wording']['low_reward_bills']['value']} bills): {low}")
     print(f"  subjects over {SUBJECT_MAX} characters: {long_subj} of {len(em)}; "
           f"email body words: median {sorted(words)[len(words) // 2]}, range {min(words)} to {max(words)}")
     print("  Flesch reading ease by body phrase (mean over its emails): " + ", ".join(

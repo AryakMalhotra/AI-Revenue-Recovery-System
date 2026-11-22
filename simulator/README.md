@@ -54,7 +54,7 @@ Setup (once, from the AI-Revenue-Manager folder, with the venv active)
 Run from inside the simulator folder:
   python -m sim.config config/simulator.yaml            check the config
   python -m sim.config config/simulator.yaml --table    parameter to source table
-  python -m pytest tests -q                             all checks (expect: 74 passed)
+  python -m pytest tests -q                             all checks (expect: 75 passed)
   python -m tests.test_generator                        step 2 calibration report
   python -m sim.checks                                  step 3 provisional checks
   python -m tests.test_engine                           step 4 episode report

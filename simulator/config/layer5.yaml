@@ -15,7 +15,7 @@ merchant:
     source: "fictional; the .example domain is reserved and cannot reach anyone"
     status: assumption
   grievance_officer:
-    value: Grievance Officer, StreamBox
+    value: Grievance Officer
     source: "decision 68: every customer message ends with a support and grievance contact"
     status: assumption
 
@@ -27,6 +27,10 @@ wording:
   nameable_causes:
     value: [expired_card, insufficient_funds]
     source: "decision 65: causes the customer can act on; suspected fraud is never named"
+    status: assumption
+  low_reward_bills:
+    value: 0.1
+    source: "decision 70: below this predicted reward the merchant summary leads with what separated the choice from the runner up"
     status: assumption
   urgent_cutoff_days:
     value: 3

@@ -39,7 +39,8 @@ def test_each_action_gets_the_right_outputs(env):
         o = W.render(with_arm(base, name, arm), cfg, l5, pb)
         assert (o["customer"] is not None) == (name in W.CUSTOMER_ACTIONS)
         assert (o["agent_note"] is not None) == (name == "escalate_to_human")
-        assert o["merchant"]["text"].startswith("Chosen action:")
+        assert o["merchant"]["text"].startswith("In short:")
+        assert "Chosen action:" in o["merchant"]["text"]
         if o["customer"]:
             ids = o["customer"]["template_ids"]
             assert all(pb.ids[i]["action"] in (name, "any") for i in ids)
@@ -105,9 +106,25 @@ def test_checks_catch_planted_faults(env):
     assert C.t3(bad, f, l5)                                   # 10 days left: false urgency
     bad = copy.deepcopy(o)
     lines = o["merchant"]["text"].split("\n")
-    swapped = "\n".join(lines[:3] + [lines[4], lines[3]] + lines[5:])
+    k = next(i for i, ln in enumerate(lines) if ln.startswith("Main reasons")) + 1
+    swapped = "\n".join(lines[:k] + [lines[k + 1], lines[k]] + lines[k + 2:])
     bad["merchant"]["text"] = swapped
     assert C.t7(bad, r, f, pb)                                # reasons out of order
     bad = copy.deepcopy(o)
     bad["agent_note"] = {"template_ids": ["agent_1"], "text": "x"}
     assert C.t1(bad, pb)
+
+
+def test_merchant_named_at_most_three_times_and_low_reward_summary(env):
+    """Decision 70: emails name the merchant at most three times; tiny rewards lead with the difference."""
+    cfg, l5, pb = env
+    for arm, name in ((2, "retry_on_schedule"), (3, "email"), (4, "payment_method_update_prompt"),
+                      (5, "grace_period"), (6, "small_discount")):
+        for cutoff in (2, 10):
+            c = W.render(with_arm(record(cutoff=cutoff), name, arm), cfg, l5, pb)["customer"]
+            assert (c["subject"] + c["body"]).count("StreamBox") <= 3, name
+    r = with_arm(record(), "no_action", 8)
+    r["predicted_reward"] = 0.05
+    t = W.render(r, cfg, l5, pb)["merchant"]["text"].split("\n")
+    assert t[0].startswith("In short: none of the allowed actions")
+    assert t.index(next(x for x in t if x.startswith("What separated"))) < t.index(next(x for x in t if x.startswith("Main reasons")))

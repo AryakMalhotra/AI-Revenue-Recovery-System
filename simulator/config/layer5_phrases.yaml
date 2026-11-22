@@ -44,13 +44,13 @@ customer:
 
   # ---------------------------------------------------------------- what we are doing (one per action)
   - {id: body_retry_1, action: retry_on_schedule, part: body, tone: any, cause: any, keywords: [retry, schedule, payday],
-     text: "We'll try the payment again tomorrow using your {method_name}, and you don't need to do anything. Your bank will also send you its own notice before any debit; this email is a courtesy reminder from {merchant}, not that notice. If you would rather pay another way, you can change your payment method in your {merchant} account."}
+     text: "We'll try the payment again tomorrow using your {method_name}. If that suits you, there is nothing you need to do; if you would rather pay another way, you can change your payment method in your {merchant} account. Your bank will also send you its own notice before any debit; this email is a courtesy reminder from us, not that notice."}
   - {id: body_email_1, action: email, part: body, tone: gentle, cause: any, keywords: [pay, account],
      text: "You can pay or change your payment method any time from your {merchant} account."}
   - {id: body_email_2, action: email, part: body, tone: gentle, cause: any, keywords: [pay, method, update],
      text: "When you have a moment, you can complete the payment or switch to another payment method in your {merchant} account."}
   - {id: body_email_firm_1, action: email, part: body, tone: firm, cause: any, keywords: [pay, account],
-     text: "Please complete the payment or update your payment method in your {merchant} account so your subscription continues."}
+     text: "When you can, please complete the payment or update your payment method in your {merchant} account."}
   - {id: body_email_urgent_1, action: email, part: body, tone: urgent, cause: any, keywords: [cutoff, access, pay],
      text: "To keep your access, please complete the payment or update your payment method in your {merchant} account within {days_left} days."}
   - {id: body_update_1, action: payment_method_update_prompt, part: body, tone: any, cause: any, keywords: [update, method, card, expired],
@@ -62,21 +62,27 @@ customer:
 
   # ---------------------------------------------------------------- close and footer (decision 68)
   - {id: close_1, action: any, part: close, tone: any, cause: any, keywords: [],
-     text: "Thank you for being with {merchant}."}
+     text: "Thank you for being with us."}
   - {id: close_2, action: any, part: close, tone: any, cause: any, keywords: [],
-     text: "Thanks for staying with {merchant}."}
+     text: "Thanks for staying with us."}
   - {id: footer_1, action: any, part: footer, tone: any, cause: any, keywords: [],
-     text: "Questions or a complaint? Write to {support_email} ({grievance}). {merchant} will never ask for your card number, OTP or PIN."}
+     text: "Questions or a complaint? Write to {support_email} (our {grievance}). We will never ask for your card number, OTP or PIN."}
 
 agent_note:
   - {id: agent_1, action: escalate_to_human, part: note, tone: any, cause: any, keywords: [],
      text: "Escalation for {merchant} support. Failed payment of {amount} via {method_name}. Attempts so far: {attempts}. Dunning emails in the last {window_days} days: {emails_7d}. Access ends in {days_left} days. Cause classifier's best guess: {cause_plain} (probability {cause_confidence}); full view: {cause_list}. Actions not allowed today: {masked_list}. Please contact the customer and help them pay or update their method. Do not ask for card numbers, OTPs or PINs."}
 
 merchant:
+  - {id: merch_summary_1, action: any, part: summary, tone: any, cause: any, keywords: [],
+     text: "In short: \"{chosen_plain}\" is expected to recover the most today; what most tipped it over \"{runner_plain}\" was {top_difference}."}
+  - {id: merch_summary_low_1, action: any, part: summary_low, tone: any, cause: any, keywords: [],
+     text: "In short: none of the allowed actions is expected to recover much today; \"{chosen_plain}\" came out just ahead of \"{runner_plain}\", mainly because of {top_difference}."}
+  - {id: merch_scale_1, action: any, part: scale_note, tone: any, cause: any, keywords: [],
+     text: "Effects compare this customer with an average customer, so even a value of zero can raise or lower the prediction."}
   - {id: merch_head_1, action: any, part: head, tone: any, cause: any, keywords: [],
      text: "Chosen action: {chosen_plain} (predicted reward {predicted_reward} bills)."}
   - {id: merch_runner_1, action: any, part: runner, tone: any, cause: any, keywords: [],
-     text: "It beat the next best action, {runner_plain}, by {score_gap} in score."}
+     text: "It beat the next best action, {runner_plain}, by {score_gap} bills of predicted reward."}
   - {id: merch_reasons_1, action: any, part: reasons, tone: any, cause: any, keywords: [],
      text: "Main reasons, largest effect on the chosen action's predicted reward first:"}
   - {id: merch_diff_1, action: any, part: difference, tone: any, cause: any, keywords: [],
@@ -132,8 +138,8 @@ glossary:
   prior_failures_90d: payment failures in the last three months
   historical_recovery_rate: how often past failed payments were recovered
   prior_cancellation_count: past cancellations
-  extra_emails_x_months: reminder emails weighed by expected stay
-  extra_retries_x_months: debit attempts weighed by expected stay
-  p_soft_x_months: chance of a temporary decline weighed by expected stay
+  extra_emails_x_months: reminder emails already sent, counted more for customers expected to stay long
+  extra_retries_x_months: debit attempts already made, counted more for customers expected to stay long
+  p_soft_x_months: chance of a temporary decline, counted more for customers expected to stay long
   one_over_bill: how small the bill is
-  last_day_x_months: last day before cutoff weighed by expected stay
+  last_day_x_months: being the last day before cutoff, counted more for customers expected to stay long

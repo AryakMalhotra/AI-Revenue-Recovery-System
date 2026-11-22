@@ -152,7 +152,7 @@ def agent_note(rec, f, v, pb):
     return {"template_ids": [e["id"]], "text": fill(e["text"], v)}
 
 
-def merchant_explanation(rec, f, v, pb):
+def merchant_explanation(rec, f, v, pb, l5):
     did, q, gl = rec["decision_id"], query_words(rec, f), pb.bank["glossary"]
 
     def line(part):
@@ -161,23 +161,42 @@ def merchant_explanation(rec, f, v, pb):
         return fill(e["text"], v)
 
     used, lines = [], []
-    lines.append(line("head"))
-    if f["runner_up"]:
-        lines.append(line("runner"))
-    lines.append(line("reasons"))
-    for t in f["top_features"][:TOP_REASONS]:
-        size = t["contribution"].lstrip("-")
-        verb = "lowers" if t["contribution"].startswith("-") else "raises"
-        shown = f" ({t['value']})" if t["value"] else ""
-        lines.append(f"- {gl[t['feature']]}{shown} {verb} it by {size}")
-    if f["runner_up"]:
+    low = float(f["predicted_reward"]) < l5["wording"]["low_reward_bills"]["value"] and f["runner_up"] is not None
+    summary = "summary_low" if low else "summary" if f["runner_up"] else None
+    favour = [d for d in f["runner_up"]["features"] if not d["favours_chosen_by"].startswith("-")] if f["runner_up"] else []
+    v = dict(v, top_difference=gl[favour[0]["feature"]] if favour else "")   # strongest reason FOR the choice
+
+    def reasons():
+        lines.append(line("reasons"))
+        for t in f["top_features"][:TOP_REASONS]:
+            size = t["contribution"].lstrip("-")
+            verb = "lowers" if t["contribution"].startswith("-") else "raises"
+            shown = f" ({t['value']})" if t["value"] else ""
+            lines.append(f"- {gl[t['feature']]}{shown}: {verb} it by {size}")
+
+    def difference():
+        if not f["runner_up"]:
+            return
         lines.append(line("difference"))
         for d in f["runner_up"]["features"][:TOP_REASONS]:
             size = d["favours_chosen_by"].lstrip("-")
             side = v["runner_plain"] if d["favours_chosen_by"].startswith("-") else "the chosen action"
-            lines.append(f"- {gl[d['feature']]} favours {side} by {size}")
+            lines.append(f"- {gl[d['feature']]}: favours {side} by {size}")
+
+    if summary:
+        lines.append(line(summary))                              # decision 70: one plain sentence first
+    lines.append(line("head"))
+    if f["runner_up"]:
+        lines.append(line("runner"))
+    if low:                                                      # tiny effects: lead with the real difference
+        difference()
+        reasons()
+    else:
+        reasons()
+        difference()
     lines.append(line("masked" if f["masked"] else "masked_none"))
     lines.append(line("cause"))
+    lines.append(line("scale_note"))
     return {"template_ids": used, "text": "\n".join(lines)}
 
 
@@ -192,7 +211,7 @@ def render(rec, cfg, l5, pb):
         "chosen_arm_name": a,
         "customer": customer_message(rec, f, v, pb, l5) if a in CUSTOMER_ACTIONS else None,
         "agent_note": agent_note(rec, f, v, pb) if a in AGENT_ACTIONS else None,
-        "merchant": merchant_explanation(rec, f, v, pb),
+        "merchant": merchant_explanation(rec, f, v, pb, l5),
     }
 
 
