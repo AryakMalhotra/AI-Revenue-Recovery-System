@@ -7,3 +7,5 @@ __pycache__/
 simulator/data/generated/
 # Kaggle validation datasets (large; competition terms do not allow redistribution)
 simulator/data/phase0/
+# demo database (rebuilt from seeds on every start)
+demo/data/

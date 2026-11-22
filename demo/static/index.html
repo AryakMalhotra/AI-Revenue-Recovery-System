@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Revenue Manager · demo</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">₹</div>
+    <div>
+      <h1>AI Revenue Manager</h1>
+      <p class="sub">Failed renewal recovery for <b>StreamBox</b> (fictional merchant) · <span class="sim">Simulated data only</span></p>
+    </div>
+  </div>
+  <div class="controls sim-only">
+    <span id="worldTag" class="tag"></span>
+    <span id="dayTag" class="tag"></span>
+    <button id="btnAdvance" class="primary">Advance one day</button>
+    <button id="btnRun">Run to the end</button>
+    <button id="btnReset" class="ghost">Reset</button>
+  </div>
+</header>
+
+<nav id="tabs">
+  <button data-tab="respond" class="active">Respond</button>
+  <button data-tab="overview" class="sim-only">Overview</button>
+  <button data-tab="today" class="sim-only">Today</button>
+  <button data-tab="decision" class="sim-only">Decision</button>
+  <button data-tab="audit" class="sim-only">Audit trail</button>
+  <button data-tab="results" class="sim-only">Results</button>
+  <button data-tab="about">About and limits</button>
+</nav>
+
+<main>
+<section id="respond" class="tab active">
+  <div class="card">
+    <h2>Send one failed payment and get the AI's response</h2>
+    <p class="note">Like a payment gateway's failure webhook reaching the merchant. Pick an example or enter your own values; the same POST /api/respond is open at <a href="/docs" target="_blank">/docs</a>.</p>
+    <div id="presets" class="presets"></div>
+    <form id="evForm" class="evform" autocomplete="off">
+      <fieldset><legend>Payment (from the gateway)</legend>
+        <label>Amount (₹)<input name="payment.amount_inr" type="number" step="any" min="1" required></label>
+        <label>Method<select name="payment.method"><option value="upi_autopay">UPI AutoPay</option><option value="card">Card</option><option value="enach">e-NACH mandate</option></select></label>
+        <label>Gateway reason code<select name="payment.error_reason"></select></label>
+        <label>Day of month it failed<input name="payment.failure_day_of_month" type="number" min="1" max="30" required></label>
+      </fieldset>
+      <fieldset><legend>Plan</legend>
+        <label class="chk"><input name="plan.annual" type="checkbox"> Annual plan</label>
+        <label class="chk"><input name="plan.entry_plan" type="checkbox"> Entry plan</label>
+      </fieldset>
+      <fieldset><legend>Recovery so far</legend>
+        <label>Days since it first failed<input name="dunning.days_since_first_failure" type="number" min="0"></label>
+        <label>Retries already made<input name="dunning.attempts_so_far" type="number" min="0"></label>
+        <label>Days since last retry<input name="dunning.days_since_last_attempt" type="number" min="0"></label>
+        <label>Emails in last 7 days<input name="dunning.emails_sent_7d" type="number" min="0"></label>
+        <label>Days until access is cut<input name="dunning.days_to_access_cutoff" type="number" min="1"></label>
+        <label>Update prompts sent<input name="dunning.update_prompts_sent" type="number" min="0"></label>
+        <label>Grace periods used<input name="dunning.grace_used" type="number" min="0"></label>
+        <label>Escalations<input name="dunning.escalations" type="number" min="0"></label>
+        <label>Discounts used (12 months)<input name="dunning.discount_used_12m" type="number" min="0"></label>
+        <label>UPI retries today<input name="dunning.upi_retries_today" type="number" min="0"></label>
+        <label class="chk"><input name="dunning.debit_pending" type="checkbox"> A scheduled debit is pending</label>
+      </fieldset>
+      <fieldset><legend>Customer (merchant's records)</legend>
+        <label>Tenure (months)<input name="customer.tenure_months" type="number" step="any" min="1" required></label>
+        <label>Expected remaining periods<input name="customer.expected_remaining_periods" type="number" step="any" min="0" required></label>
+        <label>Engagement (0 to 1)<input name="customer.engagement_score" type="number" step="any" min="0" max="1" required></label>
+        <label>Email open rate (0 to 1)<input name="customer.past_email_open_rate" type="number" step="any" min="0" max="1" required></label>
+        <label>Failures in last 90 days<input name="customer.prior_failures_90d" type="number" min="0" required></label>
+        <label>Past recovery rate (0 to 1)<input name="customer.historical_recovery_rate" type="number" step="any" min="0" max="1" required></label>
+        <label>Past cancellations<input name="customer.prior_cancellation_count" type="number" min="0" required></label>
+      </fieldset>
+      <div class="formbar"><button type="submit" class="primary">Get the AI's response</button><span id="respErr" class="bad"></span></div>
+    </form>
+  </div>
+  <div id="respondResult" hidden></div>
+</section>
+
+<section id="overview" class="tab">
+  <div id="kpis" class="kpis"></div>
+  <div class="card">
+    <h2>Rupees at risk, recovered and lost, by simulated day</h2>
+    <div id="chartDaily" class="chart"></div>
+    <p class="note">At risk: bills of payments still open. Recovered: bills of payments whose money came back. Lost: bills of payments whose access was cut. All amounts are simulated.</p>
+  </div>
+  <div class="card">
+    <h2>How one simulated day works</h2>
+    <ol class="flow">
+      <li><b>Gateway</b> reports a failed renewal with a reason code</li>
+      <li><b>Layer 1</b> builds 29 features</li>
+      <li><b>Layer 2</b> estimates six failure causes</li>
+      <li><b>Safety masks</b> block actions the rules forbid</li>
+      <li><b>Layer 4 LinUCB</b> picks one of 8 actions and writes a frozen audit record</li>
+      <li><b>Layer 5</b> writes the email, agent note and merchant explanation from the record</li>
+      <li><b>Gateway</b> carries out the action; the simulator decides the outcome</li>
+    </ol>
+  </div>
+</section>
+
+<section id="today" class="tab">
+  <div class="card">
+    <div class="row-head">
+      <h2 id="queueTitle">Today's decisions</h2>
+      <div class="pager"><button id="dayPrev" class="ghost">◀</button><span id="dayShown"></span><button id="dayNext" class="ghost">▶</button></div>
+    </div>
+    <div id="actionMix" class="chips"></div>
+    <div class="tablewrap"><table id="queue"></table></div>
+    <p class="note">Click a row to open the decision. "Its day" counts from that payment's own failure.</p>
+  </div>
+</section>
+
+<section id="decision" class="tab">
+  <div id="decisionEmpty" class="card empty">Pick a decision in <b>Today</b> or <b>Audit trail</b>.</div>
+  <div id="decisionBody" hidden></div>
+</section>
+
+<section id="audit" class="tab">
+  <div class="card">
+    <div class="row-head"><h2>Audit trail</h2><div class="pager"><button id="audPrev" class="ghost">◀</button><span id="audShown"></span><button id="audNext" class="ghost">▶</button></div></div>
+    <p class="guarantee">🔒 Read only. Every record is frozen when written: the database refuses any change or deletion, the API has no route that edits a decision, and each record's SHA-256 is recomputed every time it is shown.</p>
+    <div class="tablewrap"><table id="auditTable"></table></div>
+  </div>
+</section>
+
+<section id="results" class="tab">
+  <div class="card">
+    <h2>Mean total reward per failed payment, 30,000 test scenarios (bills)</h2>
+    <div id="chartPolicies" class="chart"></div>
+    <div class="tablewrap"><table id="policyTable"></table></div>
+    <p id="policyNote" class="note"></p>
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>LinUCB training regret per decision (bills, World A)</h2><div id="chartRegret" class="chart"></div><p id="regretNote" class="note"></p></div>
+    <div class="card"><h2>Pre-registered checks</h2><div id="checks"></div></div>
+  </div>
+</section>
+
+<section id="about" class="tab">
+  <div class="card">
+    <h2>Proposed in September, built by November</h2>
+    <table class="plain">
+      <tr><th>Part</th><th>Proposed</th><th>Built</th><th>Why</th></tr>
+      <tr><td>Decision maker</td><td>One LLM agent choosing among 4 actions</td><td>LinUCB contextual bandit choosing among 8 actions, warm started from logged history</td><td>Every choice is exact linear arithmetic that can be shown term by term (decisions 55 to 57)</td></tr>
+      <tr><td>Safety</td><td>Policy engine checking the agent's proposal</td><td>Fixed masking rules applied before choosing; the engine refuses a masked action</td><td>Zero masked actions executed in every run (criterion S2)</td></tr>
+      <tr><td>Failure cause</td><td>ML classifier</td><td>Layer 2 classifier reading Razorpay style reason codes (World B)</td><td>Cause probabilities add the most value of any input (check D1)</td></tr>
+      <tr><td>Customer and merchant text</td><td>LLM written</td><td>Approved templates plus local BM25 retrieval, no external model</td><td>No invented facts, no banned wording, byte reproducible (checks T1 to T8, decisions 62 to 70)</td></tr>
+      <tr><td>Data</td><td>Synthetic dataset</td><td>Validated day by day simulator with an answer key</td><td>Policies can be compared on the same customers and the same luck (Phase 3)</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h2>Limits to keep in mind</h2>
+    <ul id="limits" class="limits"></ul>
+  </div>
+</section>
+</main>
+
+<footer>Everything on this page comes from a simulator. No real customer, payment or merchant is involved, and no message is ever sent.</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

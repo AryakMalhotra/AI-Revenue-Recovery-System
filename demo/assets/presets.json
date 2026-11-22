@@ -1,0 +1,139 @@
+[
+ {
+  "title": "UPI, vague code",
+  "story": "A monthly UPI AutoPay renewal failed today with the generic payment_failed code, near month end.",
+  "request": {
+   "payment": {
+    "amount_inr": 499,
+    "method": "upi_autopay",
+    "error_reason": "payment_failed",
+    "failure_day_of_month": 27
+   },
+   "plan": {
+    "annual": false,
+    "entry_plan": false
+   },
+   "dunning": {},
+   "customer": {
+    "tenure_months": 14,
+    "expected_remaining_periods": 8,
+    "engagement_score": 0.6,
+    "past_email_open_rate": 0.3,
+    "prior_failures_90d": 0,
+    "historical_recovery_rate": 0.5,
+    "prior_cancellation_count": 0
+   }
+  }
+ },
+ {
+  "title": "Expired card",
+  "story": "A loyal card customer's renewal failed today because the card has expired.",
+  "request": {
+   "payment": {
+    "amount_inr": 649,
+    "method": "card",
+    "error_reason": "card_expired",
+    "failure_day_of_month": 12
+   },
+   "plan": {
+    "annual": false,
+    "entry_plan": false
+   },
+   "dunning": {},
+   "customer": {
+    "tenure_months": 30,
+    "expected_remaining_periods": 12,
+    "engagement_score": 0.7,
+    "past_email_open_rate": 0.4,
+    "prior_failures_90d": 0,
+    "historical_recovery_rate": 0.5,
+    "prior_cancellation_count": 0
+   }
+  }
+ },
+ {
+  "title": "Bank risk check",
+  "story": "An annual card renewal was blocked by the bank's risk checks.",
+  "request": {
+   "payment": {
+    "amount_inr": 1499,
+    "method": "card",
+    "error_reason": "payment_risk_check_failed",
+    "failure_day_of_month": 5
+   },
+   "plan": {
+    "annual": true,
+    "entry_plan": false
+   },
+   "dunning": {},
+   "customer": {
+    "tenure_months": 24,
+    "expected_remaining_periods": 2,
+    "engagement_score": 0.5,
+    "past_email_open_rate": 0.25,
+    "prior_failures_90d": 1,
+    "historical_recovery_rate": 0.5,
+    "prior_cancellation_count": 0
+   }
+  }
+ },
+ {
+  "title": "Two days left",
+  "story": "Twelve days into dunning: four retries and two emails already, one update prompt sent, access ends in two days.",
+  "request": {
+   "payment": {
+    "amount_inr": 199,
+    "method": "upi_autopay",
+    "error_reason": "insufficient_funds",
+    "failure_day_of_month": 3
+   },
+   "plan": {
+    "annual": false,
+    "entry_plan": false
+   },
+   "dunning": {
+    "days_since_first_failure": 12,
+    "attempts_so_far": 4,
+    "days_since_last_attempt": 2,
+    "emails_sent_7d": 2,
+    "days_to_access_cutoff": 2,
+    "update_prompts_sent": 1
+   },
+   "customer": {
+    "tenure_months": 6,
+    "expected_remaining_periods": 4,
+    "engagement_score": 0.3,
+    "past_email_open_rate": 0.15,
+    "prior_failures_90d": 2,
+    "historical_recovery_rate": 0.33,
+    "prior_cancellation_count": 1
+   }
+  }
+ },
+ {
+  "title": "e-NACH technical error",
+  "story": "A bank mandate debit failed with a gateway technical error mid month.",
+  "request": {
+   "payment": {
+    "amount_inr": 958,
+    "method": "enach",
+    "error_reason": "gateway_technical_error",
+    "failure_day_of_month": 15
+   },
+   "plan": {
+    "annual": false,
+    "entry_plan": false
+   },
+   "dunning": {},
+   "customer": {
+    "tenure_months": 9,
+    "expected_remaining_periods": 6,
+    "engagement_score": 0.55,
+    "past_email_open_rate": 0.28,
+    "prior_failures_90d": 0,
+    "historical_recovery_rate": 0.5,
+    "prior_cancellation_count": 0
+   }
+  }
+ }
+]

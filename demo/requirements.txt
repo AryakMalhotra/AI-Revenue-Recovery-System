@@ -1,0 +1,5 @@
+# Demo only (decision 73). Install into the existing venv; the research requirements.txt is unchanged.
+fastapi==0.165.0
+uvicorn==0.54.0
+# test client for demo/tests (check C6)
+httpx==0.28.1

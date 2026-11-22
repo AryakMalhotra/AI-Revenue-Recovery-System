@@ -1,0 +1,251 @@
+{
+ "comparison": {
+  "A": {
+   "fixed_retry": {
+    "label": "Fixed retry",
+    "recovered": 0.4246,
+    "reward": 1.3956559281329315,
+    "rupee_share": 0.42722255178599267
+   },
+   "linucb": {
+    "label": "LinUCB (alpha 0.1)",
+    "recovered": 0.7156899999999999,
+    "reward": 2.7441269677263374,
+    "run_sd": 0.003985357874952328,
+    "runs": 20,
+    "rupee_share": 0.7096860196555842
+   },
+   "ml_rules": {
+    "label": "ML assisted rules",
+    "recovered": 0.6148,
+    "reward": 2.2143002840332686,
+    "rupee_share": 0.6168099903287619
+   },
+   "myopic_oracle": {
+    "label": "Myopic oracle (ceiling)",
+    "recovered": 0.7344333333333334,
+    "reward": 2.758794316011419,
+    "rupee_share": 0.7341971417419185
+   },
+   "no_action": {
+    "label": "No action",
+    "recovered": 0.17646666666666666,
+    "reward": 0.7057667994414767,
+    "rupee_share": 0.17504961203687913
+   }
+  },
+  "B": {
+   "fixed_retry": {
+    "label": "Fixed retry",
+    "recovered": 0.4246,
+    "reward": 1.3956559281329315,
+    "rupee_share": 0.42722255178599267
+   },
+   "linucb": {
+    "label": "LinUCB (alpha 0.1)",
+    "recovered": 0.7313783333333334,
+    "reward": 2.890380394311385,
+    "run_sd": 0.0040858541401116825,
+    "runs": 20,
+    "rupee_share": 0.712039386763198
+   },
+   "ml_rules": {
+    "label": "ML assisted rules",
+    "recovered": 0.6317,
+    "reward": 2.3113321852954725,
+    "rupee_share": 0.6309012800531406
+   },
+   "myopic_oracle": {
+    "label": "Myopic oracle (ceiling)",
+    "recovered": 0.7551333333333333,
+    "reward": 2.9287689260520042,
+    "rupee_share": 0.7538226507255704
+   },
+   "no_action": {
+    "label": "No action",
+    "recovered": 0.17646666666666666,
+    "reward": 0.7057667994414767,
+    "rupee_share": 0.17504961203687913
+   }
+  }
+ },
+ "gap_closed": {
+  "A": 0.9730624259887756,
+  "B": 0.9378259678982129
+ },
+ "hypotheses": {
+  "A": {
+   "D1": {
+    "diff": 0.2727142720417616,
+    "pass": true,
+    "text": "LinUCB > collapsed (no Layer 2)"
+   },
+   "D2": {
+    "diff": -0.0012941550689624438,
+    "pass": false,
+    "text": "LinUCB > Layer 3 greedy (exploration value)"
+   },
+   "D3": {
+    "diff": -0.0029220560807238006,
+    "pass": false,
+    "text": "LinUCB > epsilon-greedy"
+   },
+   "D4": {
+    "diff": -0.002395067345791824,
+    "pass": true,
+    "text": "LinUCB not worse than Thompson Sampling (margin 0.05)"
+   },
+   "P1": {
+    "diff": 2.0383601682848607,
+    "pass": true,
+    "text": "LinUCB > no action"
+   },
+   "P2": {
+    "diff": 1.348471039593406,
+    "pass": true,
+    "text": "LinUCB > fixed retry"
+   },
+   "P3": {
+    "diff": 0.5298266836930687,
+    "pass": true,
+    "text": "LinUCB > ML assisted rules"
+   }
+  },
+  "B": {
+   "W1a": {
+    "diff": 2.1846135948699077,
+    "pass": true,
+    "text": "LinUCB > no action"
+   },
+   "W1b": {
+    "diff": 1.4947244661784527,
+    "pass": true,
+    "text": "LinUCB > fixed retry"
+   },
+   "W1c": {
+    "diff": 0.5790482090159119,
+    "pass": true,
+    "text": "LinUCB > ML assisted rules"
+   }
+  }
+ },
+ "layer2": {
+  "L2_1": true,
+  "L2_2": false,
+  "L2_3": true,
+  "accuracy": 0.82628,
+  "ece": 0.02288686104514684,
+  "ece_before_scaling": 0.03009232066634239,
+  "generic_rate": 0.35,
+  "posterior_accuracy": 0.82696
+ },
+ "layer5": {
+  "T1": {
+   "failures": 0,
+   "pass": true,
+   "scope": 2000
+  },
+  "T2": {
+   "failures": 0,
+   "pass": true,
+   "scope": 2000
+  },
+  "T3": {
+   "failures": 0,
+   "pass": true,
+   "scope": 2000
+  },
+  "T4": {
+   "failures": 0,
+   "pass": true,
+   "scope": 2000
+  },
+  "T5": {
+   "failures": 0,
+   "pass": true,
+   "scope": 1
+  },
+  "T6": {
+   "failures": 0,
+   "pass": true,
+   "scope": 1198
+  },
+  "T7": {
+   "failures": 0,
+   "pass": true,
+   "scope": 2000
+  },
+  "T8": {
+   "failures": 0,
+   "pass": true,
+   "scope": 2000
+  },
+  "outputs_sha256": "5112ffbd1ee62a18"
+ },
+ "limits": {
+  "L11": {
+   "episodes": 50000,
+   "ess_max": 224.60753923221955,
+   "ess_min": 2.1843902539187514,
+   "linucb_episode_pdis": 1.520413573273606,
+   "linucb_episode_truth": 2.711967071461581
+  },
+  "L12": {
+   "enach_same_day_retries": 55,
+   "records": 2000,
+   "upi_retries_after_4": 106
+  }
+ },
+ "regret": {
+  "drop": 0.21224295051316777,
+  "first": 0.024776324006890692,
+  "last_fifth": 0.01951772389679798,
+  "mean": [
+   0.02478,
+   0.02273,
+   0.02186,
+   0.02132,
+   0.02095,
+   0.02066,
+   0.02041,
+   0.02019,
+   0.02025,
+   0.01989,
+   0.01981,
+   0.01972,
+   0.01977,
+   0.01975,
+   0.01961,
+   0.01959,
+   0.01955,
+   0.01951,
+   0.0195,
+   0.01951
+  ]
+ },
+ "stats_gap_closed_A": 0.9730624259887756,
+ "world_b_extra": {
+  "W1": true,
+  "W2": true,
+  "W2_gap_closed": 0.9378259678982122,
+  "W2_se_share": 0.0014797058549260006,
+  "W3": true,
+  "layer3_gap_closed": 0.8672355235098911,
+  "means": {
+   "fixed_retry": 1.3956559281329315,
+   "layer3_frozen": 2.846795260399704,
+   "linucb": 2.8903803943113844,
+   "ml_rules": 2.3113321852954725,
+   "myopic_oracle": 2.9287689260520042,
+   "no_action": 0.7057667994414767
+  },
+  "recovered": {
+   "fixed_retry": 0.4246,
+   "layer3_frozen": 0.7408666666666667,
+   "linucb": 0.7313783333333334,
+   "ml_rules": 0.6317,
+   "myopic_oracle": 0.7551333333333333,
+   "no_action": 0.17646666666666666
+  }
+ }
+}

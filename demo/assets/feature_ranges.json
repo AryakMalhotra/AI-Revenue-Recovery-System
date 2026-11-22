@@ -1,0 +1,122 @@
+{
+ "source": "data/generated/world_b/logged_history.npz",
+ "decisions": 575110,
+ "features": {
+  "p_insufficient_funds": {
+   "min": 0.004596140701323748,
+   "max": 0.9956952333450317
+  },
+  "p_expired_card": {
+   "min": 2.008604724323959e-06,
+   "max": 0.7046812176704407
+  },
+  "p_do_not_honor": {
+   "min": 4.943263434142864e-07,
+   "max": 0.1597815454006195
+  },
+  "p_processing_error": {
+   "min": 0.0005831947783008218,
+   "max": 0.993301510810852
+  },
+  "p_suspected_fraud": {
+   "min": 8.95802368177101e-05,
+   "max": 0.8154087662696838
+  },
+  "p_hard_other": {
+   "min": 0.0003300386597402394,
+   "max": 0.9947035908699036
+  },
+  "attempt_number": {
+   "min": 0.0,
+   "max": 8.0
+  },
+  "emails_sent_7d": {
+   "min": 0.0,
+   "max": 6.0
+  },
+  "days_since_last_attempt": {
+   "min": 0.0,
+   "max": 20.0
+  },
+  "days_since_first_failure": {
+   "min": 0.0,
+   "max": 20.0
+  },
+  "days_to_next_payday": {
+   "min": 0.0,
+   "max": 22.0
+  },
+  "days_to_access_cutoff": {
+   "min": 1.0,
+   "max": 20.0
+  },
+  "amount_log": {
+   "min": 4.234106540679932,
+   "max": 8.839131355285645
+  },
+  "pm_upi_autopay": {
+   "min": 0.0,
+   "max": 1.0
+  },
+  "pm_enach": {
+   "min": 0.0,
+   "max": 1.0
+  },
+  "tenure_log": {
+   "min": 0.0,
+   "max": 4.787491798400879
+  },
+  "expected_remaining_months": {
+   "min": 0.3333333432674408,
+   "max": 20.0
+  },
+  "billing_annual": {
+   "min": 0.0,
+   "max": 1.0
+  },
+  "is_entry_plan": {
+   "min": 0.0,
+   "max": 1.0
+  },
+  "engagement_score": {
+   "min": 0.0,
+   "max": 1.0
+  },
+  "past_email_open_rate": {
+   "min": 0.022469565272331238,
+   "max": 0.9072999954223633
+  },
+  "prior_failures_90d": {
+   "min": 0.0,
+   "max": 3.0
+  },
+  "historical_recovery_rate": {
+   "min": 0.10000000149011612,
+   "max": 0.8999999761581421
+  },
+  "prior_cancellation_count": {
+   "min": 0.0,
+   "max": 8.0
+  },
+  "extra_emails_x_months": {
+   "min": 0.0,
+   "max": 66.93071746826172
+  },
+  "extra_retries_x_months": {
+   "min": 0.0,
+   "max": 160.0
+  },
+  "p_soft_x_months": {
+   "min": 0.0020411801524460316,
+   "max": 19.978891372680664
+  },
+  "one_over_bill": {
+   "min": 0.0001449485425837338,
+   "max": 0.014492753893136978
+  },
+  "last_day_x_months": {
+   "min": 0.0,
+   "max": 20.0
+  }
+ }
+}
