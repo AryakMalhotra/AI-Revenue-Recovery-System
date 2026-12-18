@@ -151,22 +151,47 @@ CREATE TRIGGER IF NOT EXISTS responses_no_delete BEFORE DELETE ON responses BEGI
         return [{"feature": k, "value": f[k], "min": r["min"], "max": r["max"]}
                 for k, r in self.ranges.items() if not (r["min"] - 1e-12 <= f[k] <= r["max"] + 1e-12)]
 
-    def respond(self, ev):
+    def prepare_decision(self, ev):
+        """Fast local step (Layers 1, 2, 4). Safe to run inside a short lock."""
         if isinstance(ev, dict):
             ev = FailureEvent.model_validate(ev)
         canon = json.dumps(ev.model_dump(), sort_keys=True)
-        key = int(hashlib.sha256(canon.encode()).hexdigest()[:15], 16)           # request key (decision 83)
+        key = int(hashlib.sha256(canon.encode()).hexdigest()[:15], 16)
         f, state = self.features(ev)
-        rec, words = self.decide(f, state, key)
+        from sim.audit import build_record
+        from sim.features import vector
+        from sim.masks import allowed_arms
+        allowed, blocked = allowed_arms(f, state, self.world.cfg)
+        obs = {"day": state["t"], "features": f, "x": vector(f), "allowed": allowed, "blocked": blocked}
+        _, _, rec = build_record(self.world.learner, obs, key, self.world.policy_version, bonus_applied=0.0)
+        rj = rec.to_json()
+        return ev, canon, f, {k: rj[k] for k in DECISION_FIELDS}, rj
+
+    def persist_response(self, ev, canon, f, rec, words, gen_meta):
+        """Fast SQLite write + hash verification. Caller holds the lock if shared."""
         h = decision_hash(rec)
         self.db.execute("INSERT OR IGNORE INTO responses VALUES (?, ?, ?, ?, ?)",
                         (rec["decision_id"], canon, dumps(rec), dumps(words), h))
         self.db.commit()
         stored = self.db.execute("SELECT record, decision_hash FROM responses WHERE decision_id = ?",
                                  (rec["decision_id"],)).fetchone()
-        return {"decision_id": rec["decision_id"], "record": rec, "layer5": words, "decision_hash": h,
-                "hash_verified": decision_hash(json.loads(stored[0])) == stored[1] == h,
-                "range_flags": self.flags(f), "practice_notes": practice_notes(rec, ev), "request": json.loads(canon), "note": NOTE}
+        return {
+            "decision_id": rec["decision_id"],
+            "record": rec,
+            "layer5": words,
+            "decision_hash": h,
+            "hash_verified": decision_hash(json.loads(stored[0])) == stored[1] == h,
+            "range_flags": self.flags(f),
+            "practice_notes": practice_notes(rec, ev),
+            "request": json.loads(canon),
+            "note": NOTE,
+            "layer5_generation": gen_meta,
+        }
+
+    def respond(self, ev):
+        ev, canon, f, rec, rj = self.prepare_decision(ev)
+        words, gen_meta = self.l5.render_with_meta(rj)
+        return self.persist_response(ev, canon, f, rec, words, gen_meta)
 
     def history(self, limit=20):
         rows = self.db.execute("SELECT decision_id, record FROM responses ORDER BY rowid DESC LIMIT ?", (limit,)).fetchall()
