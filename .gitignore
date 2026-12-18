@@ -10,4 +10,7 @@ simulator/data/phase0/
 # demo database (rebuilt from seeds on every start)
 demo/data/
 Claude outputs/
-.github/modernize/
+.github/modernize/.env
+*layer5_cf_cache.sqlite*
+.env
+.DS_Store
